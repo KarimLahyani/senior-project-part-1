@@ -1,4 +1,30 @@
+# Changed from upstream EfficientLoFTR (ffd4a46): warp_kpts_homography added.
 import torch
+
+
+@torch.no_grad()
+def warp_kpts_homography(kpts0, H_0to1, h1, w1):
+    """ Warp kpts0 from I0 to I1 with a homography.
+
+    Args:
+        kpts0 (torch.Tensor): [N, L, 2] - <x, y>,
+        H_0to1 (torch.Tensor): [N, 3, 3],
+        h1, w1 (float or torch.Tensor [N]): size of I1, in the same pixel units as kpts0.
+    Returns:
+        valid_mask (torch.Tensor): [N, L], warped point lies inside I1, borders included
+        warped_keypoints0 (torch.Tensor): [N, L, 2] <x0_hat, y1_hat>
+    """
+    kpts0_h = torch.cat([kpts0, torch.ones_like(kpts0[:, :, [0]])], dim=-1)  # (N, L, 3)
+    w_kpts0_h = kpts0_h @ H_0to1.transpose(1, 2)
+    z = w_kpts0_h[:, :, 2]
+    z_safe = torch.where(z.abs() < 1e-8, torch.full_like(z, 1e-8), z)
+    w_kpts0 = w_kpts0_h[:, :, :2] / z_safe[..., None]
+
+    h1 = torch.as_tensor(h1, dtype=kpts0.dtype, device=kpts0.device).reshape(-1, 1)
+    w1 = torch.as_tensor(w1, dtype=kpts0.dtype, device=kpts0.device).reshape(-1, 1)
+    valid_mask = (z > 0) * (w_kpts0[:, :, 0] >= 0) * (w_kpts0[:, :, 0] <= w1 - 1) * \
+        (w_kpts0[:, :, 1] >= 0) * (w_kpts0[:, :, 1] <= h1 - 1)
+    return valid_mask, w_kpts0
 
 
 @torch.no_grad()

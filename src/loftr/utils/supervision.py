@@ -1,3 +1,4 @@
+# Changed from upstream EfficientLoFTR (ffd4a46): homography (H_0to1) supervision added.
 from math import log
 from loguru import logger as loguru_logger
 
@@ -7,7 +8,7 @@ from einops import rearrange, repeat
 from kornia.utils import create_meshgrid
 from src.utils.plotting import make_matching_figures
 
-from .geometry import warp_kpts
+from .geometry import warp_kpts, warp_kpts_homography
 
 from kornia.geometry.subpix import dsnt
 from kornia.utils.grid import create_meshgrid
@@ -18,6 +19,15 @@ def static_vars(**kwargs):
             setattr(func, k, kwargs[k])
         return func
     return decorate
+
+
+def image_size_i(data, n):
+    """[N] heights and widths of image{n} in original resolution, the units of H_0to1."""
+    N, _, h, w = data[f'image{n}'].shape
+    size = torch.tensor([w, h], dtype=torch.float32, device=data[f'image{n}'].device).repeat(N, 1)
+    if f'scale{n}' in data:
+        size = size * data[f'scale{n}']
+    return size[:, 1], size[:, 0]
 
 ##############  ↓  Coarse-Level supervision  ↓  ##############
 
@@ -71,8 +81,13 @@ def spvs_coarse(data, config):
     # warp kpts bi-directionally and resize them to coarse-level resolution
     # (no depth consistency check, since it leads to worse results experimentally)
     # (unhandled edge case: points with 0-depth will be warped to the left-up corner)
-    _, w_pt0_i = warp_kpts(grid_pt0_i, data['depth0'], data['depth1'], data['T_0to1'], data['K0'], data['K1'])
-    _, w_pt1_i = warp_kpts(grid_pt1_i, data['depth1'], data['depth0'], data['T_1to0'], data['K1'], data['K0'])
+    if 'H_0to1' in data:
+        valid_0to1, w_pt0_i = warp_kpts_homography(grid_pt0_i, data['H_0to1'], *image_size_i(data, 1))
+        _, w_pt1_i = warp_kpts_homography(grid_pt1_i, torch.inverse(data['H_0to1']), *image_size_i(data, 0))
+    else:
+        valid_0to1 = None
+        _, w_pt0_i = warp_kpts(grid_pt0_i, data['depth0'], data['depth1'], data['T_0to1'], data['K0'], data['K1'])
+        _, w_pt1_i = warp_kpts(grid_pt1_i, data['depth1'], data['depth0'], data['T_1to0'], data['K1'], data['K0'])
     w_pt0_c = w_pt0_i / scale1
     w_pt1_c = w_pt1_i / scale0
 
@@ -98,6 +113,8 @@ def spvs_coarse(data, config):
     loop_back = torch.stack([nearest_index0[_b][_i] for _b, _i in enumerate(nearest_index1)], dim=0)
     correct_0to1 = loop_back == torch.arange(h0*w0, device=device)[None].repeat(N, 1)
     correct_0to1[:, 0] = False  # ignore the top-left corner
+    if valid_0to1 is not None:
+        correct_0to1 &= valid_0to1
 
     # 4. construct a gt conf_matrix
     conf_matrix_gt = torch.zeros(N, h0*w0, h1*w1, device=device)
@@ -205,11 +222,17 @@ def spvs_fine(data, config, logger = None):
         # 3. warp grids and get covisible & depth_consistent mask
         correct_0to1_f = torch.zeros(m, WW, device=device, dtype=torch.bool)
         w_pt0_i = torch.zeros(m, WW, 2, device=device, dtype=torch.float32)
+        if 'H_0to1' in data:
+            h1_i, w1_i = image_size_i(data, 1)
         for b in range(N):
             mask = b_ids == b  # mask of each batch
             match = int(mask.sum())
-            correct_0to1_f_mask, w_pt0_i_mask = warp_kpts(grid_pt0_f_unfold[mask].reshape(1,-1,2), data['depth0'][[b],...],
-                    data['depth1'][[b],...], data['T_0to1'][[b],...], 
+            if 'H_0to1' in data:
+                correct_0to1_f_mask, w_pt0_i_mask = warp_kpts_homography(grid_pt0_f_unfold[mask].reshape(1,-1,2),
+                        data['H_0to1'][[b],...], h1_i[[b]], w1_i[[b]])
+            else:
+                correct_0to1_f_mask, w_pt0_i_mask = warp_kpts(grid_pt0_f_unfold[mask].reshape(1,-1,2), data['depth0'][[b],...],
+                    data['depth1'][[b],...], data['T_0to1'][[b],...],
                     data['K0'][[b],...], data['K1'][[b],...]) # [k, WW], [k, WW, 2]
             correct_0to1_f[mask] = correct_0to1_f_mask.reshape(match, WW)
             w_pt0_i[mask] = w_pt0_i_mask.reshape(match, WW, 2)
