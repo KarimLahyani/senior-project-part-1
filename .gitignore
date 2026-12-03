@@ -10,3 +10,8 @@ tmp.*
 logs/
 weights/
 dump/
+
+# Changed from upstream EfficientLoFTR (ffd4a46): entries below added for this project
+# local data and environment
+data/msrs/raw/
+.venv/

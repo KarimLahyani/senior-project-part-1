@@ -1,0 +1,34 @@
+# Inference setup
+
+Windows 11, RTX 3060 Laptop GPU (6 GB), 30 Nov 2026. Code based on EfficientLoFTR `ffd4a46`.
+
+## Environment
+Python 3.10.11 (python.org, per-user install, not on PATH). From the repo root:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python310\python.exe" -m venv .venv
+```
+
+```powershell
+.venv\Scripts\python.exe -m pip install --no-cache-dir --no-deps torch==2.0.0+cu118 --index-url https://download.pytorch.org/whl/cu118
+```
+
+```powershell
+.venv\Scripts\python.exe -m pip install --no-cache-dir --only-binary=:all: numpy==1.26.4 opencv-python==4.8.1.78 einops==0.3.0 kornia==0.4.1 loguru==0.5.3 yacs==0.1.8 joblib==1.6.0 pytorch-lightning==1.9.5 torchmetrics==0.11.4 lightning-utilities==0.9.0 filelock==4.1.0 typing-extensions==4.16.0 sympy==1.14.0 mpmath==1.3.0 networkx==3.4.2 jinja2==3.1.6 MarkupSafe==3.0.4 colorama==0.4.6 win32-setctime==1.2.1 PyYAML==6.0.4 cloudpickle==3.1.3 tqdm==4.70.1 packaging==26.4 fsspec==2026.9.0 aiohttp==3.14.5 aiohappyeyeballs==2.7.1 aiosignal==1.4.0 async-timeout==5.0.1 attrs==26.1.0 frozenlist==1.8.0 multidict==7.1.0 propcache==0.5.4 yarl==1.25.1 idna==3.20
+```
+
+Inference only (no training packages). Different from upstream: Python 3.10 (3.8), opencv-python 4.8.1.78 (4.4.0.46), pytorch-lightning 1.9.5 (1.3.5), torchmetrics 0.11.4 (0.6.0). `pip check` finds no problems.
+
+## Files (not in git)
+- `weights/eloftr_outdoor.ckpt`: from the Drive folder linked in `README.md`, 192,797,577 bytes, SHA-256 `0af6291141c736e75e94b7f8aae4399b77c7731b3f08758212b2cfe370188878`.
+- `data/msrs/raw/train/{vi,ir}/`: 00480D, 00683N, 01171N, 01219N, 01586D (`.png`) from MSRS commit `5fa66e33c5ba875eec4de4f5a5bf609bdcc566c5`.
+
+## Run
+```powershell
+.venv\Scripts\python.exe scripts\match_pairs.py
+```
+
+Writes 5 match images and `summary.json` to `dump/match_pairs/`. Results are in `results/runs.csv`.
+
+## Checkpoint safety
+`weights_only=True` rejects the official checkpoint because it contains a reference to Lightning's `ModelCheckpoint` class. `match_pairs.py` uses a short allowlist instead and refuses any other object. PyTorch 2.0.0 is also affected by CVE-2025-32434, so `weights_only=True` does not make untrusted checkpoints safe. Use this environment only for the official checkpoint. Use a separate one with PyTorch 2.6 or newer for any other checkpoint.
