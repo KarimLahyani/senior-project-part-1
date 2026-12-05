@@ -1,0 +1,42 @@
+# Evaluation protocol
+
+Fixed protocol for every method. Any deviation goes in the notes column of `results/runs.csv`.
+
+## Synthetic homographies
+
+Image A = RGB. Image B = thermal warped by a known homography H (`cv2.warpPerspective(thermal, H, (640, 480))`). RGB and thermal are aligned, so the ground-truth match of pixel p in A is H·p in B.
+
+Ranges follow XoFTR's homography benchmark (Tuzcuoğlu et al., CVPR 2024, §5.3): scale [0.8, 1.2], perspective [−0.15, +0.15], rotation [−15°, +15°]. XoFTR gives no definition of "perspective" and no translation range, and its repository has no homography-generation code (checked at commit `e0fbea4`). We therefore define the warp as follows.
+
+All parameters are drawn independently and uniformly:
+
+- s ~ U(0.8, 1.2), θ ~ U(−15°, 15°), p_x, p_y ~ U(−0.15, 0.15)
+- c_x = (W − 1)/2, c_y = (H − 1)/2 (image centre; W = 640, H = 480)
+
+```
+T = [[1, 0, -c_x], [0, 1, -c_y], [0, 0, 1]]          # move origin to the image centre
+P = [[1, 0, 0], [0, 1, 0], [p_x / c_x, p_y / c_y, 1]] # perspective
+S = [[s cosθ, -s sinθ, 0], [s sinθ, s cosθ, 0], [0, 0, 1]]
+H = T⁻¹ · S · P · T,   normalised so that H[2,2] = 1
+```
+
+So "perspective ±0.15" means: in centred coordinates normalised by the half-size (x/c_x, y/c_y ∈ [−1, 1]), the projective coefficients of the warp (the bottom row [p_x/c_x, p_y/c_y, 1]) are p_x and p_y, each in [−0.15, 0.15]. There is no translation.
+
+**This is a stronger warp than "corner moves by at most 0.15".** At a corner (±1, ±1 in normalised coordinates) the projective denominator is 1 ± p_x ± p_y, which ranges from 0.7 to 1.3. Perspective alone can therefore move a corner by up to about 0.43 × the half-size (corner (−1, −1) with p_x = p_y = 0.15 goes to (−1.43, −1.43)), whereas a corner-displacement definition with the same ±0.15 caps it at 0.15 × the half-size. Compare against other papers' "±0.15" with this in mind.
+
+Implementation: the homography sampler `sample_homography(rng, w, h)` in `scripts/match_pairs.py` (lines 22–32), with `rng = numpy.random.default_rng(seed)`; each call draws s, then θ, then (p_x, p_y). Training and the fixed val/test warps all use this same function.
+
+## Seeds and reproducibility
+
+| What | Seed | How |
+|---|---|---|
+| Val split (100 pairs from the official train set) | 0 | `default_rng(0)`; 50 day names, then 50 night names, drawn without replacement from the sorted train names of each group |
+| Test warps, `data/msrs/test_warps.json` | 0 | `default_rng(0)`; one `sample_homography` call per test pair, in sorted file-name order |
+| Val warps, `data/msrs/val_warps.json` | 0 | `default_rng(0)`; one call per val pair, in sorted file-name order |
+| Train warps | run seed | a new H per sample; the generator is seeded from the run seed, recorded in `results/runs.csv` |
+
+Day/night label = last letter of the MSRS file name (`D` or `N`). MSRS version: commit `5fa66e33c5ba875eec4de4f5a5bf609bdcc566c5` of github.com/Linfeng-Tang/MSRS.
+
+Size of the warp (5,000 samples, all three ranges together, 640×480): on average 89% of the RGB pixels land inside the warped thermal image, 69% in the worst sample. The perspective part alone moves a corner by 10% of the half-size on average, at most 43%.
+
+Other definitions we considered and did not use: corner displacement of up to 0.15 × half the image size per corner (Kornia `RandomPerspective(distortion_scale)`, `kornia/augmentation/random_generator/_2d/perspective.py` lines 135–146, commit `ca13a9e`; SuperPoint `superpoint/models/homographies.py` lines 159–171, commit `1411bbd`).
