@@ -1,8 +1,12 @@
 """MSRS pairs for homography supervision and evaluation (docs/protocol.md).
 
 Each item: image0 = RGB (as grayscale), image1 = thermal warped by H_0to1, where H_0to1
-maps pixel (x, y) of image0 to image1. Train draws a new H per sample; val/test read the
-fixed H from data/msrs/{val,test}_warps.json.
+maps pixel (x, y) of image0 to image1. Train draws a new H per sample. val, test and
+official_test read fixed warps from data/msrs/<split>_warps.json; with n_warps H per pair
+(5 for the test sets), the dataset has n_warps items per pair.
+
+Our splits mix pairs from MSRS's own train/ and test/ folders, so each image is looked up
+in both.
 """
 import json
 import sys
@@ -16,8 +20,16 @@ from torch.utils.data import Dataset
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.match_pairs import H_IMG, W, sample_homography  # noqa: E402
 
-# Our split -> folder of the official MSRS split it comes from.
-MSRS_FOLDER = {'train': 'train', 'val': 'train', 'test': 'test'}
+SPLITS = ('train', 'val', 'test', 'official_test')
+MSRS_FOLDERS = ('train', 'test')  # MSRS's own folders under raw/
+
+
+def find_pair_dir(raw, name):
+    """The MSRS folder (raw/train or raw/test) that holds vi/<name>."""
+    for folder in MSRS_FOLDERS:
+        if (Path(raw) / folder / 'vi' / name).is_file():
+            return Path(raw) / folder
+    raise FileNotFoundError(f'{name} not in {raw}/{{train,test}}/vi')
 
 
 class MSRSHomographyDataset(Dataset):
@@ -25,28 +37,31 @@ class MSRSHomographyDataset(Dataset):
         """
         Args:
             root: folder with raw/, splits/ and the *_warps.json files.
-            split: 'train', 'val' or 'test'.
+            split: 'train', 'val', 'test' or 'official_test'.
             warps: path to a warps JSON. Default: none for train (random H per sample),
-                <root>/<split>_warps.json for val and test.
+                <root>/<split>_warps.json for the others.
         """
-        if split not in MSRS_FOLDER:
+        if split not in SPLITS:
             raise ValueError(f'unknown split {split!r}')
         root = Path(root)
         self.split = split
-        self.image_dir = root / 'raw' / MSRS_FOLDER[split]
+        self.raw = root / 'raw'
         self.names = (root / 'splits' / f'{split}.txt').read_text().split()
         if warps is None and split != 'train':
             warps = root / f'{split}_warps.json'
-        self.H = None
+        self.H, self.n_warps = None, 1
         if warps is not None:
-            self.H = json.loads(Path(warps).read_text())['H']
-            missing = [n for n in self.names if n not in self.H]
-            if missing:
-                raise ValueError(f'{len(missing)} pairs have no H in {warps}, e.g. {missing[0]}')
+            doc = json.loads(Path(warps).read_text())
+            self.H, self.n_warps = doc['H'], doc['n_warps']
+            bad = [n for n in self.names if len(self.H.get(n, [])) != self.n_warps]
+            if bad:
+                raise ValueError(f'{len(bad)} pairs do not have {self.n_warps} H in {warps}, '
+                                 f'e.g. {bad[0]}')
         self._rng, self._rng_seed = None, None
 
     def __len__(self):
-        return len(self.names)
+        # Item i = pair i // n_warps, warp i % n_warps.
+        return len(self.names) * self.n_warps
 
     def _random_rng(self):
         # torch gives each DataLoader worker its own seed, redrawn every epoch and derived from
@@ -56,20 +71,21 @@ class MSRSHomographyDataset(Dataset):
             self._rng, self._rng_seed = np.random.default_rng(seed), seed
         return self._rng
 
-    def _read(self, modality, name):
-        img = cv2.imread(str(self.image_dir / modality / name), cv2.IMREAD_GRAYSCALE)
+    def _read(self, pair_dir, modality, name):
+        img = cv2.imread(str(pair_dir / modality / name), cv2.IMREAD_GRAYSCALE)
         if img is None:
-            raise FileNotFoundError(self.image_dir / modality / name)
+            raise FileNotFoundError(pair_dir / modality / name)
         if img.shape != (H_IMG, W):
             raise ValueError(f'{modality}/{name}: expected {W}x{H_IMG}, got {img.shape[::-1]}')
         return img
 
     def __getitem__(self, idx):
-        name = self.names[idx]
-        rgb = self._read('vi', name)
-        thermal = self._read('ir', name)
+        name, warp_id = self.names[idx // self.n_warps], idx % self.n_warps
+        pair_dir = find_pair_dir(self.raw, name)
+        rgb = self._read(pair_dir, 'vi', name)
+        thermal = self._read(pair_dir, 'ir', name)
         if self.H is not None:
-            H = np.asarray(self.H[name], dtype=np.float64)
+            H = np.asarray(self.H[name][warp_id], dtype=np.float64)
         else:
             H = sample_homography(self._random_rng(), W, H_IMG)
         warped = cv2.warpPerspective(thermal, H, (W, H_IMG), flags=cv2.INTER_LINEAR,
@@ -84,5 +100,6 @@ class MSRSHomographyDataset(Dataset):
             'split': self.split,
             'day_night': Path(name).stem[-1],
             'pair_id': idx,
+            'warp_id': warp_id,
             'pair_names': (f'vi/{name}', f'ir/{name}'),
         }

@@ -13,6 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.match_pairs import H_IMG, W, warp_points  # noqa: E402
+from src.datasets.msrs_homography import find_pair_dir  # noqa: E402
 
 PAD = 120  # grey margin around each image in the warp figures
 CORNERS = np.array([[0, 0], [W - 1, 0], [W - 1, H_IMG - 1], [0, H_IMG - 1]], dtype=np.float64)
@@ -41,9 +42,10 @@ def alignment(args):
     out = args.out / 'alignment'
     out.mkdir(parents=True, exist_ok=True)
     for name in picked:
-        rgb = read(args.raw / 'train/vi' / name, cv2.IMREAD_COLOR)
+        pair_dir = find_pair_dir(args.raw, name)
+        rgb = read(pair_dir / 'vi' / name, cv2.IMREAD_COLOR)
         gray = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY)
-        ir = read(args.raw / 'train/ir' / name)
+        ir = read(pair_dir / 'ir' / name)
         # Panel 1: false colour (magenta = thermal, green = RGB). Panel 2: thermal edges on RGB.
         false = cv2.merge([ir, gray, ir])
         edges = cv2.Canny(cv2.GaussianBlur(ir, (5, 5), 0), 40, 100)
@@ -63,9 +65,10 @@ def warps(args):
     out = args.out / 'warps'
     out.mkdir(parents=True, exist_ok=True)
     for name in picked:
-        H = np.asarray(doc['H'][name])
-        rgb = cv2.cvtColor(read(args.raw / 'test/vi' / name), cv2.COLOR_GRAY2BGR)
-        warped = cv2.warpPerspective(read(args.raw / 'test/ir' / name), H, (W, H_IMG))
+        H = np.asarray(doc['H'][name][0])  # first of the pair's fixed warps
+        pair_dir = find_pair_dir(args.raw, name)
+        rgb = cv2.cvtColor(read(pair_dir / 'vi' / name), cv2.COLOR_GRAY2BGR)
+        warped = cv2.warpPerspective(read(pair_dir / 'ir' / name), H, (W, H_IMG))
         # Pad image B so corners that fall outside it stay visible.
         warped = cv2.copyMakeBorder(cv2.cvtColor(warped, cv2.COLOR_GRAY2BGR),
                                     PAD, PAD, PAD, PAD, cv2.BORDER_CONSTANT, value=(60, 60, 60))

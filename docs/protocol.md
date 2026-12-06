@@ -2,6 +2,21 @@
 
 Fixed protocol for every method. Any deviation goes in the notes column of `results/runs.csv`.
 
+## Splits
+
+We use MFNet's block split by MSRS frame ID (the number in the file name, e.g. `00881N.png` = frame 881). Each split is a set of contiguous ID ranges, so test frames come from different stretches of driving than training frames.
+
+| Split | Frame IDs | Pairs | Day | Night |
+|---|---|---|---|---|
+| train | 1–497, 678–1001 | 730 | 368 | 362 |
+| val | 498–677, 1002–1188, 1377–1401 | 344 | 163 | 181 |
+| test | 1189–1376 (night), 1402–1606 (day) | 370 | 184 | 186 |
+| official_test | MSRS's own `test/` folder | 361 | 179 | 182 |
+
+Files: `data/msrs/splits/{train,val,test,official_test}.txt` and `day_night.csv` (columns `name`, `msrs_split` = MSRS folder the pair is in, `split` = our block split, `day_night`), made by `scripts/make_msrs_splits.py`. The blocks cover IDs 1–1606; MSRS has 1,444 pairs in that range (some MFNet frames were removed by the MSRS authors). Our splits mix pairs from MSRS's `train/` and `test/` folders.
+
+**official_test is for zero-shot comparison only** (e.g. with numbers published on MSRS's own test set). Its 361 pairs are every 4th frame of the same drives as MSRS's train set, so a model fine-tuned on similar frames would look better than it is. 93 of its pairs are also in our block test; the other 268 are in our train or val. Never evaluate a model fine-tuned on our train split on official_test.
+
 ## Synthetic homographies
 
 Image A = RGB. Image B = thermal warped by a known homography H (`cv2.warpPerspective(thermal, H, (640, 480))`). RGB and thermal are aligned, so the ground-truth match of pixel p in A is H·p in B.
@@ -30,10 +45,15 @@ Implementation: the homography sampler `sample_homography(rng, w, h)` in `script
 
 | What | Seed | How |
 |---|---|---|
-| Val split (100 pairs from the official train set) | 0 | `default_rng(0)`; 50 day names, then 50 night names, drawn without replacement from the sorted train names of each group |
-| Test warps, `data/msrs/test_warps.json` | 0 | `default_rng(0)`; one `sample_homography` call per test pair, in sorted file-name order |
-| Val warps, `data/msrs/val_warps.json` | 0 | `default_rng(0)`; one call per val pair, in sorted file-name order |
+| Splits | none | fixed frame-ID blocks (see Splits) |
+| Test warps, `data/msrs/test_warps.json` | 0 | 5 per pair (1,850 test cases); `default_rng(0)`; pairs in sorted file-name order, 5 `sample_homography` calls per pair in a row |
+| Official-test warps, `data/msrs/official_test_warps.json` | 0 | 5 per pair (1,805 cases); same rule, its own `default_rng(0)` |
+| Val warps, `data/msrs/val_warps.json` | 0 | 1 per pair (344 cases); `default_rng(0)`, one call per pair in sorted file-name order |
 | Train warps | run seed | a new H per sample; the generator is seeded from the run seed, recorded in `results/runs.csv` |
+
+The warps files are made by `scripts/make_warps.py --split {test,official_test,val}`. In each file `H[name]` is a list of `n_warps` homographies. The two test files are seeded separately, so a pair that is in both gets different warps in each. `MSRSHomographyDataset` returns one item per (pair, warp), with `warp_id` = the index in that list.
+
+Five warps per test pair make the test less dependent on one lucky or unlucky warp per image. The 5 warps of one pair share the same images, so they are not independent: bootstrap confidence intervals resample pairs (with all 5 of their warps), not single cases.
 
 Day/night label = last letter of the MSRS file name (`D` or `N`). MSRS version: commit `5fa66e33c5ba875eec4de4f5a5bf609bdcc566c5` of github.com/Linfeng-Tang/MSRS.
 

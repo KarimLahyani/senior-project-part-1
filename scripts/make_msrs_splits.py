@@ -1,17 +1,29 @@
-"""Make the MSRS train/val/test split files and the day/night table (docs/protocol.md).
+"""Make the MSRS split files and the day/night table (docs/protocol.md).
 
-Writes data/msrs/splits/{train,val,test}.txt (one file name per line) and day_night.csv.
-Val = 50 day + 50 night pairs from the official train set, numpy default_rng(seed).
+Our train/val/test split is MFNet's block split by MSRS frame ID: each split is a set of
+contiguous ID ranges, so test frames come from different stretches of driving than train
+frames. MSRS's own test set (361 pairs) is every 4th frame of the same drives as its train
+set, so it is kept as a separate list (official_test.txt) for zero-shot comparison with
+published numbers only, never for a model fine-tuned on our train split.
+
+Writes data/msrs/splits/{train,val,test,official_test}.txt (one file name per line) and
+day_night.csv.
 """
 import argparse
 import csv
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 W, H = 640, 480
-N_VAL_PER_LABEL = 50
+
+# MSRS frame ID (the number in the file name) -> split. Inclusive ranges.
+BLOCKS = {
+    'train': [(1, 497), (678, 1001)],
+    'val': [(498, 677), (1002, 1188), (1377, 1401)],
+    'test': [(1189, 1376), (1402, 1606)],
+}
+SPLITS = ('train', 'val', 'test')
 
 
 def day_night(name):
@@ -20,6 +32,19 @@ def day_night(name):
     if label not in ('D', 'N'):
         raise ValueError(f'no D/N label in {name}')
     return label
+
+
+def frame_id(name):
+    """MSRS frame ID: '00881N.png' -> 881."""
+    return int(Path(name).stem[:-1])
+
+
+def block_split(name):
+    i = frame_id(name)
+    found = [s for s in SPLITS if any(a <= i <= b for a, b in BLOCKS[s])]
+    if len(found) != 1:
+        raise ValueError(f'{name}: frame ID {i} is in {len(found)} blocks')
+    return found[0]
 
 
 def list_pairs(split_dir, check_size=True):
@@ -38,21 +63,18 @@ def list_pairs(split_dir, check_size=True):
     return vi
 
 
-def pick_val(train_names, seed):
-    """50 day then 50 night names, drawn without replacement from the sorted names of each group."""
-    rng = np.random.default_rng(seed)
-    val = []
-    for label in ('D', 'N'):
-        group = sorted(n for n in train_names if day_night(n) == label)
-        val += [group[i] for i in rng.choice(len(group), N_VAL_PER_LABEL, replace=False)]
-    return sorted(val)
+def make_splits(official):
+    """official: {'train': names, 'test': names} -> {'train', 'val', 'test', 'official_test': names}."""
+    names = sorted(official['train'] + official['test'])
+    splits = {s: [n for n in names if block_split(n) == s] for s in SPLITS}
+    splits['official_test'] = sorted(official['test'])
+    return splits
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--raw', type=Path, default=Path('data/msrs/raw'))
     parser.add_argument('--out', type=Path, default=Path('data/msrs/splits'))
-    parser.add_argument('--seed', type=int, default=0)
     args = parser.parse_args()
 
     official = {s: list_pairs(args.raw / s) for s in ('train', 'test')}
@@ -61,22 +83,17 @@ def main():
                          f"{len(official['train'])}/{len(official['test'])}")
     if set(official['train']) & set(official['test']):
         raise SystemExit('official train and test share file names')
+    msrs_split = {n: s for s, names in official.items() for n in names}
 
-    val = pick_val(official['train'], args.seed)
-    val_set = set(val)
-    splits = {'train': [n for n in official['train'] if n not in val_set],
-              'val': val, 'test': official['test']}
-
+    splits = make_splits(official)
     args.out.mkdir(parents=True, exist_ok=True)
     for split, names in splits.items():
         (args.out / f'{split}.txt').write_text(''.join(n + '\n' for n in names), newline='\n')
     with open(args.out / 'day_night.csv', 'w', newline='') as f:
         writer = csv.writer(f, lineterminator='\n')
         writer.writerow(['name', 'msrs_split', 'split', 'day_night'])
-        for split in ('train', 'val', 'test'):
-            msrs_split = 'test' if split == 'test' else 'train'
-            for n in splits[split]:
-                writer.writerow([n, msrs_split, split, day_night(n)])
+        for n in sorted(msrs_split):
+            writer.writerow([n, msrs_split[n], block_split(n), day_night(n)])
 
     for split, names in splits.items():
         d = sum(day_night(n) == 'D' for n in names)

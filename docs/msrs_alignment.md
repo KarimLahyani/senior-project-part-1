@@ -43,7 +43,7 @@ dx (px)                                          dy (px)
 ## 3. What it means for our evaluation
 
 - **There is an error floor.** The best single homography through the median field moves the image corners by about 4.5 px on average (2.9, 4.6, 6.1 and 4.4 px for the four corners), and it leaves about 1.7 px of offset that no homography can explain. The corner values are extrapolated, because the box centres stop 58 to 100 px inside the image edges, so treat them as rough. Still, a matcher that recovers the true RGB-to-thermal geometry exactly could get a corner error of a few pixels against our ground truth. Success at 3 px and AUC@3 will be capped below 100 % by the data, not by the method.
-- **It is the same for every method,** so comparisons between methods stay fair. The absolute numbers are affected mostly at 3 px, less at 5 px and very little at 10 px.
+- **It is the same for every method,** so comparisons between methods stay fair. The absolute numbers are affected mostly at 3 px and less affected at 5 px (one extrapolated corner is about 6 px, so some pairs may still miss the 5 px threshold), and very little at 10 px.
 - **It also affects training.** Fine-tuning with ground truth from H teaches the model to ignore an offset of about 3 px. This is small next to the 8 px coarse cells but similar to the fine-level precision.
 
 ## 4. Decision: keep the data as it is
