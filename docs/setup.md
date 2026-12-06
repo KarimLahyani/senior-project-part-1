@@ -17,6 +17,8 @@ Python 3.10.11 (python.org, per-user install, not on PATH). From the repo root:
 .venv\Scripts\python.exe -m pip install --no-cache-dir --only-binary=:all: numpy==1.26.4 opencv-python==4.8.1.78 einops==0.3.0 kornia==0.4.1 loguru==0.5.3 yacs==0.1.8 joblib==1.6.0 pytorch-lightning==1.9.5 torchmetrics==0.11.4 lightning-utilities==0.9.0 filelock==4.1.0 typing-extensions==4.16.0 sympy==1.14.0 mpmath==1.3.0 networkx==3.4.2 jinja2==3.1.6 MarkupSafe==3.0.4 colorama==0.4.6 win32-setctime==1.2.1 PyYAML==6.0.4 cloudpickle==3.1.3 tqdm==4.70.1 packaging==26.4 fsspec==2026.9.0 aiohttp==3.14.5 aiohappyeyeballs==2.7.1 aiosignal==1.4.0 async-timeout==5.0.1 attrs==26.1.0 frozenlist==1.8.0 multidict==7.1.0 propcache==0.5.4 yarl==1.25.1 idna==3.20
 ```
 
+The tests and `src/loftr/utils/supervision.py` also need `matplotlib` (3.10.9 here).
+
 Inference only (no training packages). Different from upstream: Python 3.10 (3.8), opencv-python 4.8.1.78 (4.4.0.46), pytorch-lightning 1.9.5 (1.3.5), torchmetrics 0.11.4 (0.6.0). `pip check` finds no problems.
 
 ## Files (not in git)
@@ -32,3 +34,18 @@ Writes 5 match images and `summary.json` to `dump/match_pairs/`. Results are in 
 
 ## Checkpoint safety
 `weights_only=True` rejects the official checkpoint because it contains a reference to Lightning's `ModelCheckpoint` class. `match_pairs.py` uses a short allowlist instead and refuses any other object. PyTorch 2.0.0 is also affected by CVE-2025-32434, so `weights_only=True` does not make untrusted checkpoints safe. Use this environment only for the official checkpoint. Use a separate one with PyTorch 2.6 or newer for any other checkpoint.
+
+## Training
+`scripts/train_homography.py` is a plain PyTorch loop (no Lightning) that fine-tunes on MSRS with homography supervision, in FP32, saving the unfused model. Convert the official checkpoint once:
+
+```powershell
+.venv\Scripts\python.exe scripts\convert_checkpoint.py weights\eloftr_outdoor.ckpt weights\eloftr_outdoor_state.pt
+```
+
+The converted file loads with `torch.load(..., weights_only=True)`. Short local check (5 pairs, batch 1):
+
+```powershell
+.venv\Scripts\python.exe scripts\train_homography.py --ckpt weights\eloftr_outdoor_state.pt --pairs pairs.txt --batch-size 1 --steps 20 --workers 0 --out dump\train_check
+```
+
+On this laptop: 0.34 s/iteration, 3.3 GB peak GPU memory, loss 1.60 to 1.17 over 20 steps. Full runs are on Colab. Each run writes `log.csv`, `run.json` (arguments and package versions), `last.pt` (resume point) and `final_state.pt` to `--out`.

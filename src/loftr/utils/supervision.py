@@ -1,4 +1,4 @@
-# Changed from upstream EfficientLoFTR (ffd4a46): homography (H_0to1) supervision added.
+# Changed from upstream EfficientLoFTR (ffd4a46): homography (H_0to1) supervision and the MSRS data source added.
 from math import log
 from loguru import logger as loguru_logger
 
@@ -154,7 +154,7 @@ def spvs_coarse(data, config):
 def compute_supervision_coarse(data, config):
     assert len(set(data['dataset_name'])) == 1, "Do not support mixed datasets training!"
     data_source = data['dataset_name'][0]
-    if data_source.lower() in ['scannet', 'megadepth']:
+    if data_source.lower() in ['scannet', 'megadepth', 'msrs']:
         spvs_coarse(data, config)
     else:
         raise ValueError(f'Unknown data source: {data_source}')
@@ -292,7 +292,7 @@ def spvs_fine(data, config, logger = None):
                 
 def compute_supervision_fine(data, config, logger=None):
     data_source = data['dataset_name'][0]
-    if data_source.lower() in ['scannet', 'megadepth']:
+    if data_source.lower() in ['scannet', 'megadepth', 'msrs']:
         spvs_fine(data, config, logger)
     else:
         raise NotImplementedError

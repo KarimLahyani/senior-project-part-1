@@ -78,6 +78,8 @@ class MSRSHomographyDataset(Dataset):
             'image0': torch.from_numpy(rgb).float()[None] / 255,     # (1, h, w)
             'image1': torch.from_numpy(warped).float()[None] / 255,  # (1, h, w)
             'H_0to1': torch.from_numpy(H).float(),                   # (3, 3)
+            'scale0': torch.ones(2),  # images are used at their original size
+            'scale1': torch.ones(2),
             'dataset_name': 'MSRS',
             'split': self.split,
             'day_night': Path(name).stem[-1],
