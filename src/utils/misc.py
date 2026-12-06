@@ -1,3 +1,4 @@
+# Changed from upstream EfficientLoFTR (ffd4a46): pytorch_lightning import made optional.
 import os
 import contextlib
 import joblib
@@ -7,7 +8,11 @@ from itertools import chain
 
 import torch
 from yacs.config import CfgNode as CN
-from pytorch_lightning.utilities import rank_zero_only
+try:
+    from pytorch_lightning.utilities import rank_zero_only
+except ImportError:  # matching and train_homography.py do not need Lightning
+    from types import SimpleNamespace
+    rank_zero_only = SimpleNamespace(rank=int(os.environ.get('LOCAL_RANK', 0)))
 
 
 def lower_config(yacs_cfg):
