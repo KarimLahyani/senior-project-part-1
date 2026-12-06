@@ -11,7 +11,6 @@ from src.utils.plotting import make_matching_figures
 from .geometry import warp_kpts, warp_kpts_homography
 
 from kornia.geometry.subpix import dsnt
-from kornia.utils.grid import create_meshgrid
 
 def static_vars(**kwargs):
     def decorate(func):

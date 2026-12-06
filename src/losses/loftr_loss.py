@@ -1,3 +1,4 @@
+# Changed from upstream EfficientLoFTR (ffd4a46): create_meshgrid imported from kornia.utils (kornia.utils.grid is gone in kornia 0.9).
 from loguru import logger
 
 import torch
@@ -5,7 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from kornia.geometry.subpix import dsnt
-from kornia.utils.grid import create_meshgrid
+from kornia.utils import create_meshgrid
 
 
 class LoFTRLoss(nn.Module):
