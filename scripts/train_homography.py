@@ -7,6 +7,7 @@ LoFTR model, the supervision functions and LoFTRLoss with configs/loftr/eloftr_f
 
 --ckpt is a plain state_dict from scripts/convert_checkpoint.py. The model is trained and
 saved unfused (no reparameter). Rerunning with the same --out resumes from last.pt.
+--keep-every also keeps weights-only files (step_XXXXX.pt) for choosing a checkpoint on val.
 """
 import argparse
 import csv
@@ -85,7 +86,9 @@ def main():
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--log-every', type=int, default=10)
-    parser.add_argument('--save-every', type=int, default=500)
+    parser.add_argument('--save-every', type=int, default=500, help='steps between last.pt updates')
+    parser.add_argument('--keep-every', type=int, default=0,
+                        help='steps between kept weight files step_XXXXX.pt (0: none)')
     args = parser.parse_args()
     if args.lr is None:
         args.lr = 8e-3 * args.batch_size / 64
@@ -174,6 +177,8 @@ def main():
             window, t0 = [], time.perf_counter()
         if step % args.save_every == 0 or step == args.steps:
             save(last)
+        if args.keep_every and step % args.keep_every == 0:
+            torch.save({'state_dict': matcher.state_dict()}, args.out / f'step_{step:05d}.pt')
 
     log_file.close()
     torch.save({'state_dict': matcher.state_dict()}, args.out / 'final_state.pt')

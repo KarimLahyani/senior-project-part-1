@@ -60,3 +60,28 @@ Day/night label = last letter of the MSRS file name (`D` or `N`). MSRS version: 
 Size of the warp (5,000 samples, all three ranges together, 640×480): on average 89% of the RGB pixels land inside the warped thermal image, 69% in the worst sample. The perspective part alone moves a corner by 10% of the half-size on average, at most 43%.
 
 Other definitions we considered and did not use: corner displacement of up to 0.15 × half the image size per corner (Kornia `RandomPerspective(distortion_scale)`, `kornia/augmentation/random_generator/_2d/perspective.py` lines 135–146, commit `ca13a9e`; SuperPoint `superpoint/models/homographies.py` lines 159–171, commit `1411bbd`).
+
+## Fine-tuning
+
+Settings for every fine-tuning run (`scripts/train_homography.py`). Anything changed for a run goes in the notes column of `results/runs.csv`.
+
+| Setting | Value | Why |
+|---|---|---|
+| Start | official `eloftr_outdoor.ckpt`, converted with `scripts/convert_checkpoint.py` | load checked: no missing or unexpected keys |
+| Model | `configs/loftr/eloftr_full.py`, NPE `[832, 832, 832, 832]`, unfused (no `reparameter`) | same as inference with the official weights |
+| Data | block train split (730 pairs), a new random H per sample, 640×480 | |
+| Batch | 4 | 11.9 GB peak on a 15 GB T4 (smoke test) |
+| Precision | FP32 | fits in memory; avoids fp16 attention problems on T4 |
+| Optimiser | AdamW, weight decay 0.1 (`TRAINER.ADAMW_DECAY`) | upstream config |
+| Learning rate | 5e-4 = 8e-3 × 4 / 64 | upstream rule for scaling by batch size |
+| Warm-up | 200 steps, linear from 0.1 × LR | upstream's rule gives 30,000 steps at batch 4, longer than the run |
+| Length | 5,490 steps = 30 epochs of 183 steps | same number of epochs as the paper |
+| LR schedule | halve at epochs 8, 12, 16, 20, 24 (steps 1464, 2196, 2928, 3660, 4392) | upstream milestones, counted in our epochs |
+| Checkpoints | weights every 366 steps (2 epochs) plus the final step | the checkpoint is chosen on val |
+| Checkpoint choice | highest AUC@10 px on block val (344 pairs, 1 warp each), same matcher settings as the test; ties go to the earlier step | the test split is used once, for the chosen checkpoint |
+
+Command (Colab, writes to the Drive folder `runs/r1`):
+
+```
+python scripts/train_homography.py --ckpt eloftr_outdoor_state.pt --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366 --out runs/r1
+```

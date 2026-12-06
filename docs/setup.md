@@ -48,4 +48,4 @@ The converted file loads with `torch.load(..., weights_only=True)`. Short local 
 .venv\Scripts\python.exe scripts\train_homography.py --ckpt weights\eloftr_outdoor_state.pt --pairs pairs.txt --batch-size 1 --steps 20 --workers 0 --out dump\train_check
 ```
 
-On this laptop: 0.34 s/iteration, 3.3 GB peak GPU memory, loss 1.60 to 1.17 over 20 steps. Full runs are on Colab. Each run writes `log.csv`, `run.json` (arguments and package versions), `last.pt` (resume point) and `final_state.pt` to `--out`.
+On this laptop: 0.34 s/iteration, 3.3 GB peak GPU memory, loss 1.60 to 1.17 over 20 steps. Full runs are on Colab. Each run writes `log.csv`, `run.json` (arguments and package versions), `last.pt` (resume point), `final_state.pt` and, with `--keep-every`, weights-only `step_XXXXX.pt` files to `--out`. Settings for full runs: `docs/protocol.md`.
