@@ -64,8 +64,10 @@ class MSRSHomographyDataset(Dataset):
         return len(self.names) * self.n_warps
 
     def _random_rng(self):
-        # torch gives each DataLoader worker its own seed, redrawn every epoch and derived from
-        # the run seed (pl.seed_everything), so warps differ across workers and epochs.
+        # torch gives each DataLoader worker its own seed, derived from the run seed set with
+        # torch.manual_seed in scripts/train_homography.py (in the main process, with
+        # workers=0, it is the run seed itself). The generator is kept between calls, so warps
+        # differ across workers and keep changing from epoch to epoch.
         seed = torch.initial_seed()
         if self._rng_seed != seed:
             self._rng, self._rng_seed = np.random.default_rng(seed), seed
