@@ -61,6 +61,27 @@ Size of the warp (5,000 samples, all three ranges together, 640×480): on averag
 
 Other definitions we considered and did not use: corner displacement of up to 0.15 × half the image size per corner (Kornia `RandomPerspective(distortion_scale)`, `kornia/augmentation/random_generator/_2d/perspective.py` lines 135–146, commit `ca13a9e`; SuperPoint `superpoint/models/homographies.py` lines 159–171, commit `1411bbd`).
 
+## Evaluation
+
+`scripts/eval_homography.py`, the same for every method.
+
+- **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.RANSAC, 3.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call (OpenCV 4.8's RANSAC gives the same Ĥ for the same matches either way). Ĥ maps RGB pixels to the warped thermal image, like H.
+- **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) mapped by Ĥ and by the true H. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator.
+- **AUC@t:** area under the recall-vs-corner-error curve from 0 to t px, divided by t, over all (pair, warp) cases. Same definition as DKM / glue-factory: recall is linear between the sorted errors, integrated with the trapezoid rule. Reported at 3, 5, 10 and 20 px. Check: errors {0, 0, ∞, ∞} give 0.5 at every t.
+- **Also reported:** success@3/5/10 px (share of cases with corner error ≤ t), median corner error (∞ counts), the number of cases with an Ĥ and their mean error, mean number of matches, mean RANSAC inlier ratio (over the cases with at least 4 matches, where RANSAC runs). Overall, day and night.
+- **95% CIs:** bootstrap over pairs, B = 10,000, seed 0. The warps of a sampled pair stay together. `--compare a.csv b.csv` gives a paired bootstrap of the AUC difference between two methods on the same cases.
+- **Methods:** `identity` (Ĥ = I), `sift` (OpenCV SIFT, brute force, ratio test 0.8, CPU), `eloftr` (full model, default inference config, RepVGG fused; `--ckpt` takes the official `.ckpt` or a state_dict `.pt`). Weights and inputs are FP32, but upstream's inference path runs the fine-matching correlation under FP16 autocast (`src/loftr/utils/fine_matching.py`); we keep that as upstream has it. ELoFTR runs with deterministic CUDA kernels (`torch.use_deterministic_algorithms`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`): without them, reruns on the same pair differed by several px of corner error. With them, two val runs give identical rows on the same GPU, at no measurable cost in speed; other GPUs can still give slightly different numbers. Another method is added as a matcher in `MATCHERS`: a function from two uint8 grayscale images to two arrays of matched points.
+- **Time:** `ms_match` is the matcher time of one pass per case, for reference only. Reported runtimes follow the timing protocol, not this number.
+
+Outputs go to `dump/eval/<method>_<split>[_<tag>]/`: `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
+
+```
+python scripts/eval_homography.py --method sift --split val
+python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split val --tag official
+```
+
+Pipeline check: with the thermal image replaced by the warped RGB image (40 val pairs), SIFT gets AUC@10 98.6 and official ELoFTR 97.0, so near-zero cross-modal scores come from the matchers, not from the evaluation.
+
 ## Fine-tuning
 
 Settings for every fine-tuning run (`scripts/train_homography.py`). Anything changed for a run goes in the notes column of `results/runs.csv`.
