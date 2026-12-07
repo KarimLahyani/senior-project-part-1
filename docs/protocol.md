@@ -98,7 +98,7 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 | Warm-up | 200 steps, linear from 0.1 × LR | upstream's rule gives 30,000 steps at batch 4, longer than the run |
 | Length | 5,490 steps = 30 epochs of 183 steps | same number of epochs as the paper |
 | LR schedule | halve at epochs 8, 12, 16, 20, 24 (steps 1464, 2196, 2928, 3660, 4392) | upstream milestones, counted in our epochs |
-| Checkpoints | weights every 366 steps (2 epochs) plus the final step | the checkpoint is chosen on val |
+| Checkpoints | weights every 366 steps (2 epochs) plus the final step (`step_XXXXX.pt`) | the checkpoint is chosen on val |
 | Checkpoint choice | highest AUC@10 px on block val (344 pairs, 1 warp each), same matcher settings as the test; ties go to the earlier step | the test split is used once, for the chosen checkpoint |
 
 Command (Colab, writes to the Drive folder `runs/r1`):

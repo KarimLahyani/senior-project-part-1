@@ -88,7 +88,7 @@ def main():
     parser.add_argument('--log-every', type=int, default=10)
     parser.add_argument('--save-every', type=int, default=500, help='steps between last.pt updates')
     parser.add_argument('--keep-every', type=int, default=0,
-                        help='steps between kept weight files step_XXXXX.pt (0: none)')
+                        help='steps between kept weight files step_XXXXX.pt, plus the last step (0: none)')
     args = parser.parse_args()
     if args.lr is None:
         args.lr = 8e-3 * args.batch_size / 64
@@ -177,7 +177,7 @@ def main():
             window, t0 = [], time.perf_counter()
         if step % args.save_every == 0 or step == args.steps:
             save(last)
-        if args.keep_every and step % args.keep_every == 0:
+        if args.keep_every and (step % args.keep_every == 0 or step == args.steps):
             torch.save({'state_dict': matcher.state_dict()}, args.out / f'step_{step:05d}.pt')
 
     log_file.close()

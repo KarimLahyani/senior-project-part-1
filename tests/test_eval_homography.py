@@ -64,6 +64,11 @@ def test_group_by_pair():
     assert errs.tolist() == [[1.0, math.inf], [3.0, 2.0]]
 
 
+def test_pick_checkpoint_ties_go_to_earlier_step():
+    from scripts.select_checkpoint import pick
+    rows = [{'step': 366, 'auc10': 0.1}, {'step': 732, 'auc10': 0.3}, {'step': 1098, 'auc10': 0.3}]
+    assert pick(rows)['step'] == 732
+
 
 def test_bad_inputs_are_rejected():
     with pytest.raises(ValueError):
@@ -76,6 +81,9 @@ def test_bad_inputs_are_rejected():
     with pytest.raises(ValueError):
         summarise([{'name': 'a.png', 'warp_id': 0, 'corner_error': 1.0, 'day_night': 'X',
                     'n_matches': 10, 'inlier_ratio': 0.5}], n_boot=0, seed=0)
+    from scripts.select_checkpoint import pick
+    with pytest.raises(ValueError):
+        pick([{'step': 366, 'auc10': math.nan}, {'step': 732, 'auc10': 0.8}])
 
 
 def test_bootstrap_custom_keys_and_strict_json():
