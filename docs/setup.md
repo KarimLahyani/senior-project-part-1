@@ -30,7 +30,7 @@ Inference only (no training packages). Different from upstream: Python 3.10 (3.8
 .venv\Scripts\python.exe scripts\match_pairs.py
 ```
 
-Writes 5 match images and `summary.json` to `dump/match_pairs/`. Results are in `results/runs.csv`.
+Writes 5 match images and `summary.json` to `dump/match_pairs/`. This is a setup check, not an evaluation (see `docs/protocol.md`).
 
 ## Checkpoint safety
 `weights_only=True` rejects the official checkpoint because it contains a reference to Lightning's `ModelCheckpoint` class. `match_pairs.py` uses a short allowlist instead and refuses any other object. PyTorch 2.0.0 is also affected by CVE-2025-32434, so `weights_only=True` does not make untrusted checkpoints safe. Use this environment only for the official checkpoint. Use a separate one with PyTorch 2.6 or newer for any other checkpoint.

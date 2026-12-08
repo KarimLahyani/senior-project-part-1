@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Fixed protocol for every method. Any deviation goes in the notes column of `results/runs.csv`.
+Fixed protocol for every method. Any deviation goes in the run's note (`--note` of `scripts/eval_homography.py`), which ends up in `results/runs.csv`.
 
 ## Splits
 
@@ -53,7 +53,7 @@ Implementation: the homography sampler `sample_homography(rng, w, h)` in `script
 | Test warps, `data/msrs/test_warps.json` | 0 | 5 per pair (1,850 test cases); `default_rng(0)`; pairs in sorted file-name order, 5 `sample_homography` calls per pair in a row |
 | Official-test warps, `data/msrs/official_test_warps.json` | 0 | 5 per pair (1,805 cases); same rule, its own `default_rng(0)` |
 | Val warps, `data/msrs/val_warps.json` | 0 | 1 per pair (344 cases); `default_rng(0)`, one call per pair in sorted file-name order |
-| Train warps | run seed | a new H per sample; the generator is seeded from the run seed, recorded in `results/runs.csv` |
+| Train warps | run seed | a new H per sample; the generator is seeded from the run seed, recorded in the training run's `run.json` |
 
 The warps files are made by `scripts/make_warps.py --split {test,official_test,val}`. In each file `H[name]` is a list of `n_warps` homographies. The two test files are seeded separately, so a pair that is in both gets different warps in each. `MSRSHomographyDataset` returns one item per (pair, warp), with `warp_id` = the index in that list.
 
@@ -77,7 +77,7 @@ Other definitions we considered and did not use: corner displacement of up to 0.
 - **Methods:** `identity` (Ĥ = I), `sift` (OpenCV SIFT, brute force, ratio test 0.8, CPU), `eloftr` (full model, default inference config, RepVGG fused; `--ckpt` takes the official `.ckpt` or a state_dict `.pt`). Weights and inputs are FP32, but upstream's inference path runs the fine-matching correlation under FP16 autocast (`src/loftr/utils/fine_matching.py`); we keep that as upstream has it. ELoFTR runs with deterministic CUDA kernels (`torch.use_deterministic_algorithms`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`): without them, reruns on the same pair differed by several px of corner error. With them, two val runs give identical rows on the same GPU, at no measurable cost in speed; other GPUs can still give slightly different numbers. Another method is added as a matcher in `MATCHERS`: a function from two uint8 grayscale images to two arrays of matched points.
 - **Time:** `ms_match` is the matcher time of one pass per case, for reference only. Reported runtimes follow the timing protocol, not this number.
 
-Outputs go to `dump/eval/<method>_<split>[_full][_<tag>]/` (`_full` with `--full-canvas`): `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
+Outputs go to `dump/eval/<method>_<split>[_full][_<tag>]/` (or `--out`) (`_full` with `--full-canvas`): `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
 
 ```
 python scripts/eval_homography.py --method sift --split val
@@ -101,9 +101,18 @@ Official ELoFTR does not use the outline: it finds no matches on the gray image 
 python scripts/check_border_shortcut.py --ckpt weights/eloftr_outdoor.ckpt weights/r1/step_04758.pt
 ```
 
+## Results
+
+Every reported number comes from a run folder `results/<run>/`: the evaluation's `summary.json` (all metrics, day/night, CIs, settings, git commit, device) and `per_warp.csv`, written with `--out results/<run>`; for a fine-tuned checkpoint also the training run's `run.json`. `scripts/collect_results.py` builds `results/runs.csv` from them, one row per run with the headline numbers (AUC in %, median corner error in px). It is not edited by hand.
+
+```
+python scripts/eval_homography.py --method sift --split val --out results/sift_val
+python scripts/collect_results.py
+```
+
 ## Fine-tuning
 
-Settings for every fine-tuning run (`scripts/train_homography.py`). Anything changed for a run goes in the notes column of `results/runs.csv`.
+Settings for every fine-tuning run (`scripts/train_homography.py`). Anything changed for a run goes in the note of its evaluation (see Results).
 
 | Setting | Value | Why |
 |---|---|---|

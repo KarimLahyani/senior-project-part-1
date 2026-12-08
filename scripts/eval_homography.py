@@ -18,6 +18,7 @@ import csv
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from copy import deepcopy
@@ -292,6 +293,21 @@ def read_csv(path):
     return rows
 
 
+def provenance(method):
+    """Git commit of the code (+dirty if tracked files are changed) and the device used."""
+    repo = Path(__file__).resolve().parents[1]
+    def git(*a):
+        return subprocess.run(['git', *a], cwd=repo, capture_output=True, text=True).stdout.strip()
+    commit = git('rev-parse', '--short', 'HEAD') or None
+    if commit and git('status', '--porcelain', '--untracked-files=no'):
+        commit += '+dirty'
+    device = 'cpu'
+    if method == 'eloftr':
+        import torch
+        device = torch.cuda.get_device_name() if torch.cuda.is_available() else 'cpu'
+    return {'git_commit': commit, 'device': device}
+
+
 def json_safe(x):
     """Non-finite floats -> None, so the output is strict JSON (inf errors -> null)."""
     if isinstance(x, dict):
@@ -325,6 +341,7 @@ def main():
     parser.add_argument('--limit', type=int, help='only the first N pairs (quick checks)')
     parser.add_argument('--n-boot', type=int, default=10000, help='0 skips the bootstrap')
     parser.add_argument('--seed', type=int, default=0, help='bootstrap seed')
+    parser.add_argument('--note', default='', help='anything that differs from docs/protocol.md')
     parser.add_argument('--full-canvas', action='store_true',
                         help='old protocol: full 640x480 warped image with black borders '
                              '(only for comparing zero-shot methods with published numbers)')
@@ -366,7 +383,8 @@ def main():
     summary = summarise(rows, args.n_boot, args.seed)
     ms = [r['ms_match'] for r in rows]
     doc = {
-        'method': args.method, 'ckpt': args.ckpt, 'split': args.split,
+        'method': args.method, 'ckpt': args.ckpt, 'split': args.split, 'note': args.note,
+        **provenance(args.method),
         'n_pairs': summary['all']['n_pairs'], 'n_warps': dataset.n_warps, 'limit': args.limit,
         'image1_wh': list(dataset.crop) if dataset.crop else [W, H_IMG],
         'image1': 'full canvas, black borders' if dataset.crop is None else 'border-free centred crop',
