@@ -19,7 +19,11 @@ Files: `data/msrs/splits/{train,val,test,official_test}.txt` and `day_night.csv`
 
 ## Synthetic homographies
 
-Image A = RGB. Image B = thermal warped by a known homography H (`cv2.warpPerspective(thermal, H, (640, 480))`). RGB and thermal are aligned, so the ground-truth match of pixel p in A is H·p in B.
+Image A = RGB, 640×480. Image B = the centred 320×224 window of the thermal image warped by a known homography H. RGB and thermal are aligned, so the ground-truth match of pixel p in A is H_0to1·p in B, with H_0to1 = C·H and C = [[1, 0, −160], [0, 1, −128], [0, 0, 1]] the shift that moves the window to the origin. The warps files store H; `MSRSHomographyDataset.homography()` gives H_0to1.
+
+**Why the crop.** Warping into the full 640×480 canvas (`cv2.warpPerspective(thermal, H, (640, 480))`) leaves black areas where no thermal pixel lands, and their outline is the image of the frame under H. Our first fine-tuning run, trained and evaluated that way, learned to read H from the outline instead of matching RGB to thermal (see Black-border check under Evaluation: AUC@10 99.3 with the borders, 12.6 from the outline alone, 37.7–50.5 with the outline hidden). The 320×224 window lies inside the warped image for every warp in our ranges, so image B has no empty pixels at all. Its sides are multiples of 32, which ELoFTR needs (320×240 does not run). Measured over 20,000 sampled warps, the largest centred 4:3 window that fits covers at least 51% of the width, 78% in the median; 320×224 is 50% × 47%. The dataset checks every fixed warp against the window, and train resamples a warp that does not fit (none in 20,000 samples).
+
+`--full-canvas` in `scripts/eval_homography.py` keeps the old full-canvas images, only to compare zero-shot methods with published numbers that use them.
 
 Ranges follow XoFTR's homography benchmark (Tuzcuoğlu et al., CVPR 2024, §5.3): scale [0.8, 1.2], perspective [−0.15, +0.15], rotation [−15°, +15°]. XoFTR gives no definition of "perspective" and no translation range, and its repository has no homography-generation code (checked at commit `e0fbea4`). We therefore define the warp as follows.
 
@@ -65,28 +69,28 @@ Other definitions we considered and did not use: corner displacement of up to 0.
 
 `scripts/eval_homography.py`, the same for every method.
 
-- **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.RANSAC, 3.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call (OpenCV 4.8's RANSAC gives the same Ĥ for the same matches either way). Ĥ maps RGB pixels to the warped thermal image, like H.
-- **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) mapped by Ĥ and by the true H. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator.
+- **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.RANSAC, 3.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call (OpenCV 4.8's RANSAC gives the same Ĥ for the same matches either way). Ĥ maps RGB pixels to image B, like H_0to1.
+- **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) of the RGB image mapped by Ĥ and by the true H_0to1. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator.
 - **AUC@t:** area under the recall-vs-corner-error curve from 0 to t px, divided by t, over all (pair, warp) cases. Same definition as DKM / glue-factory: recall is linear between the sorted errors, integrated with the trapezoid rule. Reported at 3, 5, 10 and 20 px. Check: errors {0, 0, ∞, ∞} give 0.5 at every t.
 - **Also reported:** success@3/5/10 px (share of cases with corner error ≤ t), median corner error (∞ counts), the number of cases with an Ĥ and their mean error, mean number of matches, mean RANSAC inlier ratio (over the cases with at least 4 matches, where RANSAC runs). Overall, day and night.
 - **95% CIs:** bootstrap over pairs, B = 10,000, seed 0. The warps of a sampled pair stay together. `--compare a.csv b.csv` gives a paired bootstrap of the AUC difference between two methods on the same cases.
 - **Methods:** `identity` (Ĥ = I), `sift` (OpenCV SIFT, brute force, ratio test 0.8, CPU), `eloftr` (full model, default inference config, RepVGG fused; `--ckpt` takes the official `.ckpt` or a state_dict `.pt`). Weights and inputs are FP32, but upstream's inference path runs the fine-matching correlation under FP16 autocast (`src/loftr/utils/fine_matching.py`); we keep that as upstream has it. ELoFTR runs with deterministic CUDA kernels (`torch.use_deterministic_algorithms`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`): without them, reruns on the same pair differed by several px of corner error. With them, two val runs give identical rows on the same GPU, at no measurable cost in speed; other GPUs can still give slightly different numbers. Another method is added as a matcher in `MATCHERS`: a function from two uint8 grayscale images to two arrays of matched points.
 - **Time:** `ms_match` is the matcher time of one pass per case, for reference only. Reported runtimes follow the timing protocol, not this number.
 
-Outputs go to `dump/eval/<method>_<split>[_<tag>]/`: `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
+Outputs go to `dump/eval/<method>_<split>[_full][_<tag>]/` (`_full` with `--full-canvas`): `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
 
 ```
 python scripts/eval_homography.py --method sift --split val
 python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split val --tag official
 ```
 
-Pipeline check: with the thermal image replaced by the warped RGB image (40 val pairs), SIFT gets AUC@10 98.6 and official ELoFTR 97.0, so near-zero cross-modal scores come from the matchers, not from the evaluation.
+Pipeline check: with the thermal image replaced by the warped RGB image (first 40 val pairs), SIFT gets AUC@10 96.1 and official ELoFTR 92.0 with the 320×224 window (98.6 and 97.0 on the full canvas), so near-zero cross-modal scores come from the matchers, not from the evaluation.
 
-**Black-border check.** Warping into the full 640×480 canvas leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. `scripts/check_border_shortcut.py` tests whether a matcher reads H from that outline instead of matching RGB to thermal: same val warps and metric, with the warped image replaced by a gray image warped the same way (outline only, no thermal content), by the thermal image warped with reflected borders (content, no outline), or with the empty areas filled with noise. Val AUC@10 / median corner error, 344 pairs:
+**Black-border check** (full canvas, before the window was introduced). Warping into the full 640×480 canvas leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. `scripts/check_border_shortcut.py` tests whether a matcher reads H from that outline instead of matching RGB to thermal: same val warps and metric, with the warped image replaced by a gray image warped the same way (outline only, no thermal content), by the thermal image warped with reflected borders (content, no outline), or with the empty areas filled with noise. Val AUC@10 / median corner error, 344 pairs:
 
 | Warped image | First fine-tuning run (val-best step 4758) | Official ELoFTR |
 |---|---|---|
-| black borders (the evaluation above) | 99.26 / 0.06 px | 1.72 / 26.20 px |
+| black borders (the old full-canvas evaluation) | 99.26 / 0.06 px | 1.72 / 26.20 px |
 | gray, outline only | 12.57 / 32.27 px | 0.00 / ∞ |
 | reflected borders | 37.72 / 21.86 px | 2.38 / 26.46 px |
 | noise in the empty areas | 50.47 / 3.15 px | 2.00 / 27.06 px |
@@ -105,8 +109,8 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 |---|---|---|
 | Start | official `eloftr_outdoor.ckpt`, converted with `scripts/convert_checkpoint.py` | load checked: no missing or unexpected keys |
 | Model | `configs/loftr/eloftr_full.py`, NPE `[832, 832, 832, 832]`, unfused (no `reparameter`) | same as inference with the official weights |
-| Data | block train split (730 pairs), a new random H per sample, 640×480 | |
-| Batch | 4 | 11.9 GB peak on a 15 GB T4 (smoke test) |
+| Data | block train split (730 pairs), a new random H per sample; RGB 640×480, thermal the 320×224 window | no black borders (see Synthetic homographies) |
+| Batch | 4 | 11.9 GB peak on a 15 GB T4 (smoke test, full canvas; less with the window) |
 | Precision | FP32 | fits in memory; avoids fp16 attention problems on T4 |
 | Optimiser | AdamW, weight decay 0.1 (`TRAINER.ADAMW_DECAY`) | upstream config |
 | Learning rate | 5e-4 = 8e-3 × 4 / 64 | upstream rule for scaling by batch size |

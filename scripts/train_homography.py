@@ -129,7 +129,7 @@ def main():
                         persistent_workers=args.workers > 0)
 
     run_info = {'args': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
-                'n_pairs': len(dataset), 'environment': environment()}
+                'n_pairs': len(dataset), 'image1_wh': list(dataset.crop), 'environment': environment()}
     (args.out / 'run.json').write_text(json.dumps(run_info, indent=1) + '\n')
     log_path = args.out / 'log.csv'
     new_log = not log_path.exists()

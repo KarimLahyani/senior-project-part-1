@@ -258,8 +258,8 @@ def evaluate(dataset, match, limit=None):
         img1 = (item['image1'][0].numpy() * 255).round().astype(np.uint8)
         H_true = item['H_0to1'].numpy().astype(np.float64)
         name = Path(item['pair_names'][0]).name
-        if dataset.H is not None:  # use the stored float64 H, not the float32 tensor
-            H_true = np.asarray(dataset.H[name][item['warp_id']], dtype=np.float64)
+        if dataset.H is not None:  # the float64 H (crop included), not the float32 tensor
+            H_true = dataset.homography(name, item['warp_id'])
         if match is None:  # identity
             H_est, n_matches, n_inliers, ms = np.eye(3), 0, 0, 0.0
         else:
@@ -325,6 +325,9 @@ def main():
     parser.add_argument('--limit', type=int, help='only the first N pairs (quick checks)')
     parser.add_argument('--n-boot', type=int, default=10000, help='0 skips the bootstrap')
     parser.add_argument('--seed', type=int, default=0, help='bootstrap seed')
+    parser.add_argument('--full-canvas', action='store_true',
+                        help='old protocol: full 640x480 warped image with black borders '
+                             '(only for comparing zero-shot methods with published numbers)')
     parser.add_argument('--compare', nargs=2, type=Path, metavar=('A_CSV', 'B_CSV'),
                         help='paired bootstrap of the AUC difference between two per_warp.csv files')
     args = parser.parse_args()
@@ -344,8 +347,10 @@ def main():
         parser.error('--ckpt is required for eloftr')
 
     from src.datasets.msrs_homography import MSRSHomographyDataset
-    dataset = MSRSHomographyDataset(args.data, split=args.split)
-    out = args.out or Path('dump/eval') / '_'.join(filter(None, [args.method, args.split, args.tag]))
+    dataset = MSRSHomographyDataset(args.data, split=args.split,
+                                    **({'crop': None} if args.full_canvas else {}))
+    canvas = 'full' if args.full_canvas else None
+    out = args.out or Path('dump/eval') / '_'.join(filter(None, [args.method, args.split, canvas, args.tag]))
     out.mkdir(parents=True, exist_ok=True)
 
     factory = MATCHERS[args.method]
@@ -363,6 +368,8 @@ def main():
     doc = {
         'method': args.method, 'ckpt': args.ckpt, 'split': args.split,
         'n_pairs': summary['all']['n_pairs'], 'n_warps': dataset.n_warps, 'limit': args.limit,
+        'image1_wh': list(dataset.crop) if dataset.crop else [W, H_IMG],
+        'image1': 'full canvas, black borders' if dataset.crop is None else 'border-free centred crop',
         'ransac': {k: (v if k != 'method' else 'cv2.RANSAC') for k, v in RANSAC.items()} | {'rng_seed': 0},
         'corners': CORNERS.tolist(), 'n_boot': args.n_boot, 'bootstrap_seed': args.seed,
         'ms_match_median': float(np.median(ms)),

@@ -8,7 +8,7 @@ import pytest
 from scripts.make_msrs_splits import BLOCKS, block_split, day_night, frame_id, make_splits
 from scripts.make_warps import make_warps
 from scripts.match_pairs import H_IMG, W, sample_homography, warp_points
-from src.datasets.msrs_homography import MSRSHomographyDataset
+from src.datasets.msrs_homography import CROP_WH, MSRSHomographyDataset, crop_homography, crop_inside
 
 REPO = Path(__file__).resolve().parents[1]
 SPLITS = REPO / 'data/msrs/splits'
@@ -65,18 +65,24 @@ def make_raw(tmp_path, names, folder):
             cv2.imwrite(str(tmp_path / 'raw' / folder / mod / name), img)
 
 
+H_TEST = np.array([[1.0, 0.05, 30], [-0.02, 0.95, -12], [1e-4, -5e-5, 1]])
+
+
+def write_test_split(tmp_path, names, H):
+    (tmp_path / 'splits').mkdir()
+    (tmp_path / 'splits/test.txt').write_text('\n'.join(names))
+    (tmp_path / 'test_warps.json').write_text(json.dumps(
+        {'n_warps': 2, 'H': {n: [np.eye(3).tolist(), H.tolist()] for n in names}}))
+
+
 def test_dataset_warp_convention(tmp_path):
     names = ['00001D.png', '00002N.png']
     make_raw(tmp_path, names[:1], 'train')  # a split can mix MSRS's train and test folders
     make_raw(tmp_path, names[1:], 'test')
-    (tmp_path / 'splits').mkdir()
-    (tmp_path / 'splits/test.txt').write_text('\n'.join(names))
-    H = np.array([[1.0, 0.05, 30], [-0.02, 0.95, -12], [1e-4, -5e-5, 1]])
-    other = np.eye(3).tolist()
-    (tmp_path / 'test_warps.json').write_text(json.dumps(
-        {'n_warps': 2, 'H': {n: [other, H.tolist()] for n in names}}))
+    H = H_TEST
+    write_test_split(tmp_path, names, H)
 
-    ds = MSRSHomographyDataset(tmp_path, 'test')
+    ds = MSRSHomographyDataset(tmp_path, 'test', crop=None)  # full canvas
     assert len(ds) == 4
     assert ds[0]['day_night'] == 'D' and ds[0]['warp_id'] == 0
     np.testing.assert_allclose(ds[0]['H_0to1'].numpy(), np.eye(3))
@@ -88,6 +94,41 @@ def test_dataset_warp_convention(tmp_path):
     x, y = warp_points(H, np.array([[320.0, 240.0]]))[0]
     ys, xs = np.nonzero(item['image1'][0].numpy() > 0.5)
     assert abs(xs.mean() - x) < 1 and abs(ys.mean() - y) < 1
+
+
+def test_dataset_crop_has_no_border(tmp_path):
+    names = ['00001D.png']
+    make_raw(tmp_path, names, 'train')
+    img = np.full((H_IMG, W), 100, np.uint8)  # thermal with no black pixels of its own
+    cv2.rectangle(img, (316, 236), (324, 244), 255, -1)
+    cv2.imwrite(str(tmp_path / 'raw/train/ir' / names[0]), img)
+    write_test_split(tmp_path, names, H_TEST)
+
+    item = MSRSHomographyDataset(tmp_path, 'test')[1]
+    cw, ch = CROP_WH
+    assert item['image0'].shape == (1, H_IMG, W) and item['image1'].shape == (1, ch, cw)
+    H_crop = H_TEST.copy()  # same as shifting the warped image by the crop's offset
+    H_crop[0] -= (W - cw) / 2 * H_TEST[2]
+    H_crop[1] -= (H_IMG - ch) / 2 * H_TEST[2]
+    np.testing.assert_allclose(item['H_0to1'].numpy(), H_crop, rtol=1e-5, atol=1e-5)
+    assert item['image1'].min() > 0  # no empty pixels
+    x, y = warp_points(H_crop, np.array([[320.0, 240.0]]))[0]
+    ys, xs = np.nonzero(item['image1'][0].numpy() > 0.8)
+    assert abs(xs.mean() - x) < 1 and abs(ys.mean() - y) < 1
+
+
+def test_crop_fits_random_warps():
+    rng = np.random.default_rng(0)
+    assert all(crop_inside(crop_homography(sample_homography(rng, W, H_IMG))) for _ in range(5000))
+    # A warp that pulls the image far to the side leaves empty pixels in the crop.
+    assert not crop_inside(crop_homography(np.array([[1.0, 0, 200], [0, 1, 0], [0, 0, 1]])))
+
+
+def test_stored_warps_fit_the_crop():
+    # The constructor raises if any stored warp leaves empty pixels in the crop.
+    for split in ('val', 'test', 'official_test'):
+        ds = MSRSHomographyDataset(REPO / 'data/msrs', split)
+        assert len(ds) == len(ds.names) * ds.n_warps
 
 
 def test_dataset_train_draws_new_warps(tmp_path):
