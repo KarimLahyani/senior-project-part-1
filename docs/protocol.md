@@ -82,6 +82,21 @@ python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.
 
 Pipeline check: with the thermal image replaced by the warped RGB image (40 val pairs), SIFT gets AUC@10 98.6 and official ELoFTR 97.0, so near-zero cross-modal scores come from the matchers, not from the evaluation.
 
+**Black-border check.** Warping into the full 640×480 canvas leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. `scripts/check_border_shortcut.py` tests whether a matcher reads H from that outline instead of matching RGB to thermal: same val warps and metric, with the warped image replaced by a gray image warped the same way (outline only, no thermal content), by the thermal image warped with reflected borders (content, no outline), or with the empty areas filled with noise. Val AUC@10 / median corner error, 344 pairs:
+
+| Warped image | First fine-tuning run (val-best step 4758) | Official ELoFTR |
+|---|---|---|
+| black borders (the evaluation above) | 99.26 / 0.06 px | 1.72 / 26.20 px |
+| gray, outline only | 12.57 / 32.27 px | 0.00 / ∞ |
+| reflected borders | 37.72 / 21.86 px | 2.38 / 26.46 px |
+| noise in the empty areas | 50.47 / 3.15 px | 2.00 / 27.06 px |
+
+Official ELoFTR does not use the outline: it finds no matches on the gray image and scores the same on all three thermal versions. The fine-tuned model does: it gets 12.6 from the outline alone and loses about half its score when the outline is hidden, so its 99.3 is mostly the outline, not cross-modal matching. Training and evaluating on full-canvas warps rewards this shortcut.
+
+```
+python scripts/check_border_shortcut.py --ckpt weights/eloftr_outdoor.ckpt weights/r1/step_04758.pt
+```
+
 ## Fine-tuning
 
 Settings for every fine-tuning run (`scripts/train_homography.py`). Anything changed for a run goes in the notes column of `results/runs.csv`.
