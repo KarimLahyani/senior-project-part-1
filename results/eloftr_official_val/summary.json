@@ -1,0 +1,188 @@
+{
+ "method": "eloftr",
+ "ckpt": "weights/eloftr_outdoor.ckpt",
+ "split": "val",
+ "note": "",
+ "git_commit": "79c7562",
+ "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+ "n_pairs": 344,
+ "n_warps": 1,
+ "limit": null,
+ "image1_wh": [
+  320,
+  224
+ ],
+ "image1": "border-free centred crop",
+ "ransac": {
+  "method": "cv2.RANSAC",
+  "ransacReprojThreshold": 3.0,
+  "maxIters": 10000,
+  "confidence": 0.99999,
+  "rng_seed": 0
+ },
+ "corners": [
+  [
+   0.0,
+   0.0
+  ],
+  [
+   639.0,
+   0.0
+  ],
+  [
+   0.0,
+   479.0
+  ],
+  [
+   639.0,
+   479.0
+  ]
+ ],
+ "n_boot": 10000,
+ "bootstrap_seed": 0,
+ "ms_match_median": 68.14345000020694,
+ "note_ms": "matcher only, one pass per case, not the timing protocol",
+ "seconds_total": 80.65581939998083,
+ "deterministic_cuda": true,
+ "note_null": "null = infinite or undefined (e.g. median error when most cases fail)",
+ "metrics": {
+  "all": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.0014695424669549134,
+   "auc20": 0.012849382738278733,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0029069767441860465,
+   "median_error": 224.9863705299249,
+   "n_estimated": 344,
+   "mean_error_estimated": 2129.8744348990936,
+   "n": 344,
+   "mean_matches": 95.45348837209302,
+   "mean_inlier_ratio": 0.20238223541513792,
+   "n_pairs": 344,
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.001533758846402474
+    ],
+    "auc20": [
+     0.0067090708742082025,
+     0.019995564634751682
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.00872093023255814
+    ]
+   }
+  },
+  "day": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.0,
+   "auc20": 0.011320974160831474,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0,
+   "median_error": 149.03944422233016,
+   "n_estimated": 163,
+   "mean_error_estimated": 3783.913106306679,
+   "n": 163,
+   "mean_matches": 98.1042944785276,
+   "mean_inlier_ratio": 0.21374553674923824,
+   "n_pairs": 163,
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.0
+    ],
+    "auc20": [
+     0.004088863669485982,
+     0.019795952301769174
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "night": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.00279294258912978,
+   "auc20": 0.01651973186048908,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0055248618784530384,
+   "median_error": 266.9297264496817,
+   "n_estimated": 181,
+   "mean_error_estimated": 640.3257971121518,
+   "n": 181,
+   "mean_matches": 93.06629834254143,
+   "mean_inlier_ratio": 0.1921489861474122,
+   "n_pairs": 181,
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.0029149891887428237
+    ],
+    "auc20": [
+     0.006995184040430452,
+     0.027722784547375097
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.016574585635359115
+    ]
+   }
+  }
+ }
+}
