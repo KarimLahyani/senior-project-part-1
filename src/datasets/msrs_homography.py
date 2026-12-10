@@ -1,15 +1,21 @@
 """MSRS pairs for homography supervision and evaluation (docs/protocol.md).
 
-Each item: image0 = RGB (as grayscale, 640x480), image1 = thermal warped by H_0to1, where
-H_0to1 maps pixel (x, y) of image0 to image1. Train draws a new H per sample. val, test and
-official_test read fixed warps from data/msrs/<split>_warps.json; with n_warps H per pair
-(5 for the test sets), the dataset has n_warps items per pair.
+Each item: image0 = RGB (as grayscale, 640x480), image1 = a CROP_WH window of the thermal
+image warped by H_0to1, where H_0to1 maps pixel (x, y) of image0 to image1. Train draws a
+new warp per sample. val, test and official_test read fixed warps from
+data/msrs/<split>_warps.json; with n_warps warps per pair, the dataset has n_warps items per
+pair.
 
-image1 is the centred CROP_WH window of the warped thermal image, which lies fully inside
-the warped image for every warp in our ranges, so it has no empty (black) pixels: their
-outline would give H away (docs/protocol.md). H_0to1 includes the crop's shift. The warps
-files store the warp before the crop; homography() gives the H actually used.
-crop=None gives the old full 640x480 canvas with black borders.
+Warps (sample_corner_warp): a CROP_WH window at a random position in the image, each of its
+4 corners moved independently by up to rho px; H_0to1 maps the moved corners onto the window.
+The moved corners always lie inside the image, so image1 has no empty (black) pixels, whose
+outline would give H away; the random position stops the model from learning where matches
+usually are (docs/protocol.md). Train uses RHO_TRAIN, the stored warps RHO_EVAL, both with
+the same window positions. A warp that brings an RGB image corner close to the line H sends to
+infinity is drawn again: the corner error is measured at those corners.
+
+crop=None gives image1 as the full 640x480 canvas with black borders (H_0to1 then places the
+window back at its position), only for comparisons with published full-canvas numbers.
 
 Our splits mix pairs from MSRS's own train/ and test/ folders, so each image is looked up
 in both.
@@ -24,27 +30,83 @@ import torch
 from torch.utils.data import Dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.match_pairs import H_IMG, W, sample_homography, warp_points  # noqa: E402
+from scripts.match_pairs import H_IMG, W, warp_points  # noqa: E402
 
 SPLITS = ('train', 'val', 'test', 'official_test')
 MSRS_FOLDERS = ('train', 'test')  # MSRS's own folders under raw/
-CROP_WH = (320, 224)  # fits every warp in our ranges; sides divisible by 32 for ELoFTR
+CROP_WH = (384, 256)  # sides divisible by 32 for ELoFTR
+RHO_TRAIN = 64        # max corner move in px, training
+RHO_EVAL = 48         # max corner move in px, stored val/test warps
+MARGIN = RHO_TRAIN + 2  # window kept this far from the image edge, train and eval alike
+MIN_CORNER_W = 0.2     # min w of the RGB image corners under H (w = 1 at the mean of the moved corners)
+MAX_DRAWS = 1000
 
 
-def crop_homography(H, crop_wh=CROP_WH):
-    """H followed by the shift that moves the centred crop_wh window to the origin."""
-    if crop_wh is None:
-        return H
+def window_corners(crop_wh=CROP_WH):
+    """Corners of a crop_wh image, clockwise from the top left."""
     cw, ch = crop_wh
-    shift = np.array([[1, 0, -(W - cw) / 2], [0, 1, -(H_IMG - ch) / 2], [0, 0, 1]])
-    return shift @ H
+    return np.array([[0, 0], [cw - 1, 0], [cw - 1, ch - 1], [0, ch - 1]], dtype=np.float64)
 
 
-def crop_inside(H_crop, crop_wh=CROP_WH):
-    """True if every pixel of the crop maps back inside the source image (no empty pixels)."""
+def homography_from_points(src, dst):
+    """The H that maps 4 points src onto dst (float64).
+
+    Solved with src centred on its mean, which a strong perspective cannot send to infinity
+    (H[2,2] can be ~0 when the RGB origin lies near the vanishing line). Scaled so the mean of
+    src maps with w = 1: points on the side of dst have w > 0, as the supervision expects.
+    """
+    src, dst = np.asarray(src, np.float64), np.asarray(dst, np.float64)
+    c = src.mean(axis=0)
+    A, b = [], []
+    for (x, y), (u, v) in zip(src - c, dst):
+        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
+        A.append([0, 0, 0, x, y, 1, -v * x, -v * y])
+        b += [u, v]
+    H = np.append(np.linalg.solve(np.array(A), np.array(b)), 1.0).reshape(3, 3)
+    return H @ np.array([[1, 0, -c[0]], [0, 1, -c[1]], [0, 0, 1.0]])
+
+
+def sample_corner_warp(rng, rho, crop_wh=CROP_WH, margin=MARGIN):
+    """One random warp: (H_0to1, window origin (x, y), moved corners (4, 2)).
+
+    The window's top-left corner is drawn uniformly in [margin, W - w - margin] x
+    [margin, H - h - margin], then each corner moves by U(-rho, rho) in x and y. H_0to1 maps
+    the moved corners (RGB/thermal pixels) onto the window's corners. Draw order: x, y, then
+    the 8 corner moves (corner by corner, x before y). If an RGB image corner gets w <
+    MIN_CORNER_W under H, all 10 values are drawn again. w is proportional to the signed
+    distance from the line H sends to infinity, so the rule keeps every RGB corner on the
+    window's side of that line and at least 1/5 as far from it as the mean of the moved corners.
+    """
+    if rho > margin - 2:
+        raise ValueError(f'rho {rho} needs a margin of at least {rho + 2}, got {margin}')
     cw, ch = crop_wh
-    corners = np.array([[0, 0], [cw - 1, 0], [0, ch - 1], [cw - 1, ch - 1]], dtype=np.float64)
-    src = warp_points(np.linalg.inv(H_crop), corners)
+    if 2 * margin > min(W - cw, H_IMG - ch):
+        raise ValueError(f'window {crop_wh} with margin {margin} does not fit in {W}x{H_IMG}')
+    if 2 * rho * (cw + ch - 2) >= (cw - 1) * (ch - 1):  # a corner could cross a diagonal
+        raise ValueError(f'rho {rho} can make a {crop_wh} window non-convex')
+    for _ in range(MAX_DRAWS):
+        origin = np.array([rng.uniform(margin, W - cw - margin), rng.uniform(margin, H_IMG - ch - margin)])
+        corners = window_corners(crop_wh) + origin + rng.uniform(-rho, rho, size=(4, 2))
+        H = homography_from_points(corners, window_corners(crop_wh))
+        if image_corner_w(H).min() >= MIN_CORNER_W:
+            return H, origin, corners
+    raise RuntimeError(f'no warp with RGB corner w >= {MIN_CORNER_W} in {MAX_DRAWS} draws')
+
+
+def image_corner_w(H):
+    """w of the 4 RGB image corners under H (homogeneous coordinate before division)."""
+    corners = np.array([[0, 0, 1], [W - 1, 0, 1], [W - 1, H_IMG - 1, 1], [0, H_IMG - 1, 1.0]])
+    return (corners @ np.asarray(H).T)[:, 2]
+
+
+def place_window(H, origin):
+    """H_0to1 of a window, as a map into the full canvas with the window at origin."""
+    return np.array([[1, 0, origin[0]], [0, 1, origin[1]], [0, 0, 1.0]]) @ H
+
+
+def crop_inside(H, crop_wh=CROP_WH):
+    """True if every pixel of the window maps back inside the source image (no empty pixels)."""
+    src = warp_points(np.linalg.inv(H), window_corners(crop_wh))
     return bool(np.all(src >= 0) and np.all(src[:, 0] <= W - 1) and np.all(src[:, 1] <= H_IMG - 1))
 
 
@@ -57,38 +119,44 @@ def find_pair_dir(raw, name):
 
 
 class MSRSHomographyDataset(Dataset):
-    def __init__(self, root='data/msrs', split='train', warps=None, crop=CROP_WH):
+    def __init__(self, root='data/msrs', split='train', warps=None, crop=CROP_WH, rho=RHO_TRAIN):
         """
         Args:
             root: folder with raw/, splits/ and the *_warps.json files.
             split: 'train', 'val', 'test' or 'official_test'.
-            warps: path to a warps JSON. Default: none for train (random H per sample),
-                <root>/<split>_warps.json for the others.
-            crop: (w, h) of the border-free window of the warped thermal image, or None for
-                the full 640x480 canvas with black borders.
+            warps: path to a warps JSON (scripts/make_warps.py). Default: none for train (a
+                new warp per sample), <root>/<split>_warps.json for the others.
+            crop: (w, h) of the window, or None for the full 640x480 canvas with black
+                borders. The stored warps must have been made for this window size.
+            rho: max corner move of the training warps.
         """
         if split not in SPLITS:
             raise ValueError(f'unknown split {split!r}')
         root = Path(root)
         self.split = split
         self.crop = tuple(crop) if crop is not None else None
+        self.window_wh = self.crop or CROP_WH
+        self.rho = rho
         self.raw = root / 'raw'
         self.names = (root / 'splits' / f'{split}.txt').read_text().split()
         if warps is None and split != 'train':
             warps = root / f'{split}_warps.json'
-        self.H, self.n_warps = None, 1
+        self.H, self.origins, self.n_warps = None, None, 1
         if warps is not None:
             doc = json.loads(Path(warps).read_text())
-            self.H, self.n_warps = doc['H'], doc['n_warps']
-            bad = [n for n in self.names if len(self.H.get(n, [])) != self.n_warps]
+            if self.crop is not None and tuple(doc['crop_wh']) != self.crop:
+                raise ValueError(f'{warps} has warps for a {doc["crop_wh"]} window, not {self.crop}')
+            self.window_wh = tuple(doc['crop_wh'])
+            self.H, self.origins, self.n_warps = doc['H'], doc['origin'], doc['n_warps']
+            bad = [n for n in self.names if len(self.H.get(n, [])) != self.n_warps
+                   or len(self.origins.get(n, [])) != self.n_warps]
             if bad:
-                raise ValueError(f'{len(bad)} pairs do not have {self.n_warps} H in {warps}, '
+                raise ValueError(f'{len(bad)} pairs do not have {self.n_warps} warps in {warps}, '
                                  f'e.g. {bad[0]}')
-            if self.crop is not None:
-                bad = [(n, k) for n in self.names for k in range(self.n_warps)
-                       if not crop_inside(self.homography(n, k), self.crop)]
-                if bad:
-                    raise ValueError(f'{len(bad)} warps leave empty pixels in the crop, e.g. {bad[0]}')
+            bad = [(n, k) for n in self.names for k in range(self.n_warps)
+                   if not crop_inside(np.asarray(self.H[n][k], dtype=np.float64), self.window_wh)]
+            if bad:
+                raise ValueError(f'{len(bad)} warps leave empty pixels in the window, e.g. {bad[0]}')
         self._rng, self._rng_seed = None, None
 
     def __len__(self):
@@ -105,15 +173,18 @@ class MSRSHomographyDataset(Dataset):
             self._rng, self._rng_seed = np.random.default_rng(seed), seed
         return self._rng
 
-    def homography(self, name, warp_id):
-        """The float64 H_0to1 of a fixed warp, crop included."""
-        return crop_homography(np.asarray(self.H[name][warp_id], dtype=np.float64), self.crop)
+    def origin(self, name, warp_id):
+        """Top-left corner (x, y) of a fixed warp's window in the image."""
+        return np.asarray(self.origins[name][warp_id], dtype=np.float64)
 
-    def _random_homography(self):
-        while True:  # in our ranges the crop always fits; the loop is a safeguard
-            H = crop_homography(sample_homography(self._random_rng(), W, H_IMG), self.crop)
-            if self.crop is None or crop_inside(H, self.crop):
-                return H
+    def homography(self, name, warp_id):
+        """The float64 H_0to1 of a fixed warp (into the full canvas if crop is None)."""
+        H = np.asarray(self.H[name][warp_id], dtype=np.float64)
+        return H if self.crop is not None else place_window(H, self.origin(name, warp_id))
+
+    def _random_warp(self):
+        H, origin, _ = sample_corner_warp(self._random_rng(), self.rho, self.window_wh)
+        return (H if self.crop is not None else place_window(H, origin)), origin
 
     def _read(self, pair_dir, modality, name):
         img = cv2.imread(str(pair_dir / modality / name), cv2.IMREAD_GRAYSCALE)
@@ -128,13 +199,17 @@ class MSRSHomographyDataset(Dataset):
         pair_dir = find_pair_dir(self.raw, name)
         rgb = self._read(pair_dir, 'vi', name)
         thermal = self._read(pair_dir, 'ir', name)
-        H = self.homography(name, warp_id) if self.H is not None else self._random_homography()
+        if self.H is not None:
+            H, origin = self.homography(name, warp_id), self.origin(name, warp_id)
+        else:
+            H, origin = self._random_warp()
         warped = cv2.warpPerspective(thermal, H, self.crop or (W, H_IMG), flags=cv2.INTER_LINEAR,
                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         return {
             'image0': torch.from_numpy(rgb).float()[None] / 255,     # (1, 480, 640)
-            'image1': torch.from_numpy(warped).float()[None] / 255,  # (1, h, w) of the crop
+            'image1': torch.from_numpy(warped).float()[None] / 255,  # (1, h, w) of the window
             'H_0to1': torch.from_numpy(H).float(),                   # (3, 3)
+            'origin': torch.from_numpy(origin).float(),              # window's top left in image0
             'scale0': torch.ones(2),  # images are used at their original size
             'scale1': torch.ones(2),
             'dataset_name': 'MSRS',

@@ -20,6 +20,8 @@ W, H_IMG = 640, 480
 
 
 def sample_homography(rng, w, h):
+    # XoFTR's ranges, no translation: the warp of the first two protocols. The current
+    # protocol uses sample_corner_warp (src/datasets/msrs_homography.py).
     scale = rng.uniform(0.8, 1.2)
     angle = np.deg2rad(rng.uniform(-15, 15))
     px, py = rng.uniform(-0.15, 0.15, size=2)

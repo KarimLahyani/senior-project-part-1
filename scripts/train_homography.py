@@ -25,7 +25,7 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config.default import get_cfg_defaults  # noqa: E402
-from src.datasets.msrs_homography import MSRSHomographyDataset  # noqa: E402
+from src.datasets.msrs_homography import MARGIN, MIN_CORNER_W, MSRSHomographyDataset  # noqa: E402
 from src.loftr import LoFTR  # noqa: E402
 from src.loftr.utils.supervision import compute_supervision_coarse, compute_supervision_fine  # noqa: E402
 from src.losses.loftr_loss import LoFTRLoss  # noqa: E402
@@ -129,7 +129,10 @@ def main():
                         persistent_workers=args.workers > 0)
 
     run_info = {'args': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
-                'n_pairs': len(dataset), 'image1_wh': list(dataset.crop), 'environment': environment()}
+                'n_pairs': len(dataset), 'image1_wh': list(dataset.crop),
+                'warps': {'sampler': 'sample_corner_warp', 'rho': dataset.rho, 'margin': MARGIN,
+                          'min_corner_w': MIN_CORNER_W},
+                'environment': environment()}
     (args.out / 'run.json').write_text(json.dumps(run_info, indent=1) + '\n')
     log_path = args.out / 'log.csv'
     new_log = not log_path.exists()
