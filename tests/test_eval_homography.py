@@ -3,8 +3,8 @@ import math
 import numpy as np
 import pytest
 
-from scripts.eval_homography import (auc, bootstrap_ci, corner_error, estimate, group_by_pair, json_safe,
-                                     metrics, summarise)
+from scripts.eval_homography import (RANSAC_V1, auc, bootstrap_ci, corner_error, estimate, group_by_pair,
+                                     json_safe, metrics, summarise, window_error)
 from scripts.match_pairs import H_IMG, W, sample_homography, warp_points
 
 
@@ -31,15 +31,26 @@ def test_corner_error():
     assert corner_error(None, H) == math.inf
 
 
+def test_window_error():
+    rng = np.random.default_rng(0)
+    H = sample_homography(rng, W, H_IMG)
+    corners1 = np.array([[0, 0], [383, 0], [383, 255], [0, 255]], dtype=np.float64)
+    assert window_error(H, H, corners1) == pytest.approx(0.0, abs=1e-9)
+    shift = np.array([[1, 0, 3], [0, 1, 4], [0, 0, 1]], dtype=np.float64)
+    assert window_error(shift @ H, H, corners1) == pytest.approx(5.0)  # measured in image1 pixels
+    assert window_error(None, H, corners1) == math.inf
+
+
 def test_estimate_recovers_h():
     rng = np.random.default_rng(1)
     H = sample_homography(rng, W, H_IMG)
     pts0 = rng.uniform([0, 0], [W, H_IMG], size=(200, 2))
     pts1 = warp_points(H, pts0)
     pts1[:40] += rng.uniform(-100, 100, size=(40, 2))  # 20% outliers
-    H_est, n_inliers = estimate(pts0, pts1)
-    assert corner_error(H_est, H) < 1e-3
-    assert n_inliers >= 160
+    for ransac in (None, RANSAC_V1):  # protocol default and the first protocol's plain RANSAC
+        H_est, n_inliers = estimate(pts0, pts1) if ransac is None else estimate(pts0, pts1, ransac)
+        assert corner_error(H_est, H) < 1e-3
+        assert n_inliers >= 160
     assert estimate(pts0[:3], pts1[:3]) == (None, 0)
 
 

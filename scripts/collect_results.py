@@ -12,8 +12,20 @@ import json
 from pathlib import Path
 
 RESULTS = Path(__file__).resolve().parents[1] / 'results'
-COLUMNS = ['run', 'method', 'checkpoint', 'split', 'image1', 'n_cases',
-           'auc5', 'auc10', 'auc20', 'median_error', 'mean_matches', 'git_commit', 'note']
+COLUMNS = ['run', 'method', 'checkpoint', 'split', 'image1', 'inference', 'n_cases',
+           'auc5', 'auc10', 'auc20', 'median_error', 'window_auc10', 'mean_matches', 'git_commit', 'note']
+
+
+def inference(doc):
+    """Estimator, threshold and (ELoFTR) coarse threshold, e.g. 'usac_accurate 2px, thr 0.05'."""
+    if doc['method'] == 'identity':
+        return ''
+    r = doc['ransac']
+    method = 'ransac' if r['method'] == 'cv2.RANSAC' else r['method']  # first protocol: 'cv2.RANSAC'
+    text = f'{method} {r["ransacReprojThreshold"]:g}px'
+    if doc['method'] == 'eloftr':
+        text += f', thr {doc.get("coarse_thr", 0.2):g}'  # first protocol: upstream's 0.2
+    return text
 
 
 def pct(x):
@@ -31,8 +43,11 @@ def row(run, doc):
         'checkpoint': Path(doc['ckpt']).name if doc.get('ckpt') else '',
         'split': doc['split'],
         'image1': 'full' if doc.get('image1_wh') == [640, 480] else 'x'.join(map(str, doc['image1_wh'])),
+        'inference': inference(doc),
         'n_cases': m['n'], 'auc5': pct(m['auc5']), 'auc10': pct(m['auc10']), 'auc20': pct(m['auc20']),
-        'median_error': px(m['median_error']), 'mean_matches': f'{m["mean_matches"]:.1f}',
+        'median_error': px(m['median_error']),
+        'window_auc10': pct(m['window']['auc10']) if 'window' in m else '',
+        'mean_matches': f'{m["mean_matches"]:.1f}',
         'git_commit': doc.get('git_commit') or '', 'note': doc.get('note', ''),
     }
 

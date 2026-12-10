@@ -2,8 +2,10 @@
 
 Warping the thermal image into the full 640x480 canvas leaves black areas where no thermal
 pixel lands; their outline is the image frame mapped by H. This script evaluates ELoFTR
-checkpoints on val with four versions of the warped image (same warps, same metric as
-scripts/eval_homography.py):
+checkpoints on val with four versions of the warped image. It reproduces the first protocol,
+before the window was introduced: the first val warps (sample_homography in
+scripts/match_pairs.py, default_rng(0), one per pair in sorted name order), the full canvas,
+upstream's coarse threshold 0.2 and plain RANSAC at 3 px.
 
   black    the warped thermal image as it is, black empty areas
   gray     a constant gray image warped the same way: no thermal content, only the outline
@@ -26,11 +28,18 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.eval_homography import (H_IMG, W, corner_error, eloftr_matcher, estimate,  # noqa: E402
-                                     json_safe, metrics)
-from src.datasets.msrs_homography import MSRSHomographyDataset, find_pair_dir  # noqa: E402
+from scripts.eval_homography import (H_IMG, RANSAC_V1, W, corner_error, eloftr_matcher,  # noqa: E402
+                                     estimate, json_safe, metrics)
+from scripts.match_pairs import sample_homography  # noqa: E402
+from src.datasets.msrs_homography import find_pair_dir  # noqa: E402
 
 VARIANTS = ('black', 'gray', 'reflect', 'noise')
+
+
+def first_val_warps(names):
+    """The first protocol's val warps: {name: H}, one sample_homography draw per pair."""
+    rng = np.random.default_rng(0)
+    return {name: sample_homography(rng, W, H_IMG) for name in sorted(names)}
 
 
 def warp_variant(thermal, H, variant, seed):
@@ -57,21 +66,23 @@ def main():
     parser.add_argument('--out', type=Path, default=Path('dump/border_check'))
     args = parser.parse_args()
 
-    dataset = MSRSHomographyDataset(args.data, split='val')  # names and stored warps only
-    names = dataset.names[:args.limit]
+    raw = args.data / 'raw'
+    all_names = (args.data / 'splits/val.txt').read_text().split()
+    warps = first_val_warps(all_names)
+    names = all_names[:args.limit]
     args.out.mkdir(parents=True, exist_ok=True)
     rows, summary = [], []
     for ckpt in args.ckpt:
-        match = eloftr_matcher(ckpt)
+        match = eloftr_matcher(ckpt, coarse_thr=0.2)
         for variant in VARIANTS:
             errors, n_matches = [], []
             for i, name in enumerate(names):
-                pair_dir = find_pair_dir(dataset.raw, name)
+                pair_dir = find_pair_dir(raw, name)
                 rgb = cv2.imread(str(pair_dir / 'vi' / name), cv2.IMREAD_GRAYSCALE)
                 thermal = cv2.imread(str(pair_dir / 'ir' / name), cv2.IMREAD_GRAYSCALE)
-                H = np.asarray(dataset.H[name][0], dtype=np.float64)  # val: one warp per pair
+                H = warps[name]
                 pts0, pts1 = match(rgb, warp_variant(thermal, H, variant, seed=i))
-                H_est, _ = estimate(pts0, pts1)
+                H_est, _ = estimate(pts0, pts1, RANSAC_V1)
                 errors.append(corner_error(H_est, H))
                 n_matches.append(len(pts0))
                 rows.append({'ckpt': ckpt.name, 'variant': variant, 'name': name,

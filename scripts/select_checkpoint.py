@@ -1,8 +1,8 @@
 """Choose the fine-tuning checkpoint on block val (docs/protocol.md, Fine-tuning).
 
 Scores every step_XXXXX.pt in --ckpt-dir with scripts/eval_homography.py's pipeline on the
-val split (344 pairs, 1 warp each) and picks the highest AUC@10 px; ties go to the earlier
-step. The test split is not touched.
+val split (344 pairs, 3 warps each, the protocol's matcher and RANSAC settings) and picks
+the highest AUC@10 px; ties go to the earlier step. The test split is not touched.
 
   python scripts/select_checkpoint.py --ckpt-dir runs/r1
 

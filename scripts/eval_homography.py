@@ -1,8 +1,10 @@
 """Homography evaluation on MSRS: RGB vs warped thermal (docs/protocol.md, Evaluation).
 
-For every (pair, warp) of a split: match, estimate H with RANSAC, and measure the corner
-error against the true H. Writes a per-warp CSV and a summary with AUC, success rates,
-median error, day/night breakdown and bootstrap 95% CIs over pairs.
+For every (pair, warp) of a split: match, estimate H with RANSAC (local optimisation, 2 px by
+default), and measure the corner error against the true H (at the 4 RGB image corners) and
+the window error (at the 4 corners of the thermal window, where the images overlap).
+Writes a per-warp CSV and a summary with AUC, success rates, median error, day/night
+breakdown and bootstrap 95% CIs over pairs.
 
   python scripts/eval_homography.py --method sift --split val
   python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split val
@@ -35,9 +37,19 @@ from scripts.match_pairs import H_IMG, W, warp_points  # noqa: E402
 AUC_THRESHOLDS = (3, 5, 10, 20)
 SUCCESS_THRESHOLDS = (3, 5, 10)
 CORNERS = np.array([[0, 0], [W - 1, 0], [0, H_IMG - 1], [W - 1, H_IMG - 1]], dtype=np.float64)
-RANSAC = dict(method=cv2.RANSAC, ransacReprojThreshold=3.0, maxIters=10000, confidence=0.99999)
+ESTIMATORS = {'ransac': cv2.RANSAC, 'usac_accurate': cv2.USAC_ACCURATE}
+
+
+def ransac_settings(estimator='usac_accurate', reproj=2.0):
+    return dict(method=ESTIMATORS[estimator], ransacReprojThreshold=reproj, maxIters=10000,
+                confidence=0.99999)
+
+
+RANSAC = ransac_settings()                   # protocol: RANSAC with local optimisation, 2 px
+RANSAC_V1 = ransac_settings('ransac', 3.0)   # first protocol (black-border check)
+COARSE_THR = 0.05                            # ELoFTR coarse match threshold (upstream: 0.2)
 CSV_KEYS = ['name', 'warp_id', 'day_night', 'n_matches', 'n_inliers', 'inlier_ratio',
-            'corner_error', 'ms_match']
+            'corner_error', 'window_error', 'window_offset', 'ms_match']
 _trapezoid = getattr(np, 'trapezoid', None) or np.trapz  # numpy < 2.0 has only trapz
 
 
@@ -49,6 +61,17 @@ def corner_error(H_est, H_true):
         return math.inf
     with np.errstate(divide='ignore', invalid='ignore'):
         err = np.linalg.norm(warp_points(H_est, CORNERS) - warp_points(H_true, CORNERS), axis=1)
+    return float(err.mean()) if np.all(np.isfinite(err)) else math.inf
+
+
+def window_error(H_est, H_true, corners1):
+    """Mean distance at the window's 4 corners (image1 pixels corners1): the RGB points that
+    land on them under H_true, mapped by H_est. No extrapolation outside the overlap."""
+    if H_est is None or not np.all(np.isfinite(H_est)):
+        return math.inf
+    pts0 = warp_points(np.linalg.inv(H_true), corners1)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        err = np.linalg.norm(warp_points(H_est, pts0) - corners1, axis=1)
     return float(err.mean()) if np.all(np.isfinite(err)) else math.inf
 
 
@@ -138,6 +161,11 @@ def summarise(rows, n_boot, seed):
         out[group] = metrics(errs.ravel(), [r['n_matches'] for r in sub],
                              [r['inlier_ratio'] for r in sub])
         out[group]['n_pairs'] = len(names)
+        window = [r.get('window_error', math.nan) for r in sub]
+        if all(math.isfinite(e) or e == math.inf for e in window):  # NaN = not measured
+            wm = metrics(window)
+            out[group]['window'] = {k: wm[k] for k in [f'auc{t}' for t in AUC_THRESHOLDS]
+                                    + [f'success{t}' for t in SUCCESS_THRESHOLDS] + ['median_error']}
         if n_boot:
             out[group]['ci95'] = bootstrap_ci(errs, n_boot, seed)
     return out
@@ -193,8 +221,9 @@ def load_eloftr_weights(ckpt):
     return torch.load(ckpt, map_location='cpu', weights_only=True)['state_dict']
 
 
-def eloftr_matcher(ckpt):
-    """EfficientLoFTR full model, default inference config, RepVGG fused.
+def eloftr_matcher(ckpt, coarse_thr=COARSE_THR):
+    """EfficientLoFTR full model, default inference config except the coarse match threshold,
+    RepVGG fused.
 
     FP32 weights and inputs; upstream's inference path still runs the fine-matching
     correlation under FP16 autocast (src/loftr/utils/fine_matching.py), kept as is.
@@ -204,7 +233,9 @@ def eloftr_matcher(ckpt):
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
     from src.loftr import LoFTR, full_default_cfg, reparameter
-    matcher = LoFTR(config=deepcopy(full_default_cfg))
+    cfg = deepcopy(full_default_cfg)
+    cfg['match_coarse']['thr'] = coarse_thr
+    matcher = LoFTR(config=cfg)
     result = matcher.load_state_dict(load_eloftr_weights(ckpt), strict=False)
     if result.missing_keys or result.unexpected_keys:
         raise RuntimeError(f'checkpoint keys do not match the model: missing {result.missing_keys}, '
@@ -224,18 +255,18 @@ def eloftr_matcher(ckpt):
 MATCHERS = {
     'identity': None,
     'sift': lambda args: sift_matcher(),
-    'eloftr': lambda args: eloftr_matcher(args.ckpt),
+    'eloftr': lambda args: eloftr_matcher(args.ckpt, args.coarse_thr),
 }
 
 
 # ---------------------------------------------------------------- evaluation
 
-def estimate(pts0, pts1):
-    """(H_est or None, number of inliers) with the fixed RANSAC settings."""
+def estimate(pts0, pts1, ransac=RANSAC):
+    """(H_est or None, number of inliers) with the given RANSAC settings."""
     if len(pts0) < 4:
         return None, 0
     cv2.setRNGSeed(0)
-    H, mask = cv2.findHomography(pts0, pts1, **RANSAC)
+    H, mask = cv2.findHomography(pts0, pts1, **ransac)
     if H is None:
         return None, 0
     return H, int(mask.sum())
@@ -250,8 +281,10 @@ def sync():
         pass
 
 
-def evaluate(dataset, match, limit=None):
+def evaluate(dataset, match, limit=None, ransac=RANSAC):
+    from src.datasets.msrs_homography import window_corners
     rows = []
+    centre = np.array([(W - 1) / 2, (H_IMG - 1) / 2])
     n_items = len(dataset) if limit is None else min(len(dataset), limit * dataset.n_warps)
     for i in range(n_items):
         item = dataset[i]
@@ -259,8 +292,11 @@ def evaluate(dataset, match, limit=None):
         img1 = (item['image1'][0].numpy() * 255).round().astype(np.uint8)
         H_true = item['H_0to1'].numpy().astype(np.float64)
         name = Path(item['pair_names'][0]).name
-        if dataset.H is not None:  # the float64 H (crop included), not the float32 tensor
+        origin = item['origin'].numpy().astype(np.float64)
+        if dataset.H is not None:  # the float64 H and origin, not the float32 tensors
             H_true = dataset.homography(name, item['warp_id'])
+            origin = dataset.origin(name, item['warp_id'])
+        corners1 = window_corners(dataset.window_wh) + (0 if dataset.crop else origin)
         if match is None:  # identity
             H_est, n_matches, n_inliers, ms = np.eye(3), 0, 0, 0.0
         else:
@@ -269,13 +305,16 @@ def evaluate(dataset, match, limit=None):
             pts0, pts1 = match(img0, img1)
             sync()
             ms = (time.perf_counter() - start) * 1000
-            H_est, n_inliers = estimate(pts0, pts1)
+            H_est, n_inliers = estimate(pts0, pts1, ransac)
             n_matches = len(pts0)
         rows.append({
             'name': name, 'warp_id': item['warp_id'], 'day_night': item['day_night'],
             'n_matches': n_matches, 'n_inliers': n_inliers,
             'inlier_ratio': n_inliers / n_matches if n_matches >= 4 else math.nan,
-            'corner_error': corner_error(H_est, H_true), 'ms_match': ms,
+            'corner_error': corner_error(H_est, H_true),
+            'window_error': window_error(H_est, H_true, corners1),
+            'window_offset': float(np.linalg.norm(origin + (np.array(dataset.window_wh) - 1) / 2 - centre)),
+            'ms_match': ms,
         })
         if (i + 1) % 100 == 0 or i + 1 == n_items:
             print(f'{i + 1}/{n_items}', flush=True)
@@ -290,6 +329,8 @@ def read_csv(path):
         r['n_matches'], r['n_inliers'] = int(r['n_matches']), int(r['n_inliers'])
         r['inlier_ratio'], r['corner_error'] = float(r['inlier_ratio']), float(r['corner_error'])
         r['ms_match'] = float(r['ms_match'])
+        for k in ('window_error', 'window_offset'):  # not in files from the first protocol
+            r[k] = float(r[k]) if r.get(k) not in (None, '') else math.nan
     return rows
 
 
@@ -328,6 +369,9 @@ def print_summary(summary):
         if 'ci95' in m:
             ci = ['{:.1f}-{:.1f}'.format(100 * m['ci95'][c][0], 100 * m['ci95'][c][1]) for c in cols]
             print(f'{"  95% CI":<13}' + ''.join(f'{s:>11}' for s in ci))
+        if 'window' in m:
+            w = m['window']
+            print(f'{"  window":<13}' + ''.join(f'{100 * w[c]:>11.2f}' for c in cols) + f'{w["median_error"]:>9.2f}')
 
 
 def main():
@@ -342,9 +386,12 @@ def main():
     parser.add_argument('--n-boot', type=int, default=10000, help='0 skips the bootstrap')
     parser.add_argument('--seed', type=int, default=0, help='bootstrap seed')
     parser.add_argument('--note', default='', help='anything that differs from docs/protocol.md')
+    parser.add_argument('--estimator', choices=sorted(ESTIMATORS), default='usac_accurate')
+    parser.add_argument('--reproj', type=float, default=2.0, help='RANSAC threshold in px')
+    parser.add_argument('--coarse-thr', type=float, default=COARSE_THR, help='ELoFTR coarse match threshold')
     parser.add_argument('--full-canvas', action='store_true',
-                        help='old protocol: full 640x480 warped image with black borders '
-                             '(only for comparing zero-shot methods with published numbers)')
+                        help='full 640x480 canvas with black borders, the window placed at its '
+                             'position (only for comparing zero-shot methods with published numbers)')
     parser.add_argument('--compare', nargs=2, type=Path, metavar=('A_CSV', 'B_CSV'),
                         help='paired bootstrap of the AUC difference between two per_warp.csv files')
     args = parser.parse_args()
@@ -367,13 +414,15 @@ def main():
     dataset = MSRSHomographyDataset(args.data, split=args.split,
                                     **({'crop': None} if args.full_canvas else {}))
     canvas = 'full' if args.full_canvas else None
+    warps_doc = json.loads((args.data / f'{args.split}_warps.json').read_text())
     out = args.out or Path('dump/eval') / '_'.join(filter(None, [args.method, args.split, canvas, args.tag]))
     out.mkdir(parents=True, exist_ok=True)
 
     factory = MATCHERS[args.method]
     match = factory(args) if factory else None
     start = time.perf_counter()
-    rows = evaluate(dataset, match, args.limit)
+    ransac = ransac_settings(args.estimator, args.reproj)
+    rows = evaluate(dataset, match, args.limit, ransac)
     elapsed = time.perf_counter() - start
 
     with open(out / 'per_warp.csv', 'w', newline='') as f:
@@ -387,8 +436,10 @@ def main():
         **provenance(args.method),
         'n_pairs': summary['all']['n_pairs'], 'n_warps': dataset.n_warps, 'limit': args.limit,
         'image1_wh': list(dataset.crop) if dataset.crop else [W, H_IMG],
-        'image1': 'full canvas, black borders' if dataset.crop is None else 'border-free centred crop',
-        'ransac': {k: (v if k != 'method' else 'cv2.RANSAC') for k, v in RANSAC.items()} | {'rng_seed': 0},
+        'image1': 'full canvas, black borders' if dataset.crop is None else 'border-free window at a random position',
+        'warps': {k: warps_doc.get(k) for k in ('seed', 'n_warps', 'rho', 'margin', 'min_corner_w', 'crop_wh')},
+        'ransac': {**ransac, 'method': args.estimator, 'rng_seed': 0},
+        'coarse_thr': args.coarse_thr if args.method == 'eloftr' else None,
         'corners': CORNERS.tolist(), 'n_boot': args.n_boot, 'bootstrap_seed': args.seed,
         'ms_match_median': float(np.median(ms)),
         'note_ms': 'matcher only, one pass per case, not the timing protocol',
