@@ -19,72 +19,91 @@ Files: `data/msrs/splits/{train,val,test,official_test}.txt` and `day_night.csv`
 
 ## Synthetic homographies
 
-Image A = RGB, 640×480. Image B = the centred 320×224 window of the thermal image warped by a known homography H. RGB and thermal are aligned, so the ground-truth match of pixel p in A is H_0to1·p in B, with H_0to1 = C·H and C = [[1, 0, −160], [0, 1, −128], [0, 0, 1]] the shift that moves the window to the origin. The warps files store H; `MSRSHomographyDataset.homography()` gives H_0to1.
+Image A = RGB, 640×480. Image B = a 384×256 window of the thermal image, warped by a known homography H_0to1 that maps pixel p of A to H_0to1·p in B (RGB and thermal are aligned, so this is the ground-truth match).
 
-**Why the crop.** Warping into the full 640×480 canvas (`cv2.warpPerspective(thermal, H, (640, 480))`) leaves black areas where no thermal pixel lands, and their outline is the image of the frame under H. Our first fine-tuning run, trained and evaluated that way, learned to read H from the outline instead of matching RGB to thermal (see Black-border check under Evaluation: AUC@10 99.3 with the borders, 12.6 from the outline alone, 37.7–50.5 with the outline hidden). The 320×224 window lies inside the warped image for every warp in our ranges, so image B has no empty pixels at all. Its sides are multiples of 32, which ELoFTR needs (320×240 does not run). Measured over 20,000 sampled warps, the largest centred 4:3 window that fits covers at least 51% of the width, 78% in the median; 320×224 is 50% × 47%. The dataset checks every fixed warp against the window, and train resamples a warp that does not fit (none in 20,000 samples).
+**Warp (4-corner perturbation, DeTone et al., "Deep Image Homography Estimation", 2016).** For each case:
 
-`--full-canvas` in `scripts/eval_homography.py` keeps the old full-canvas images, only to compare zero-shot methods with published numbers that use them.
+1. The window's top-left corner (x₀, y₀) is drawn uniformly in [m, 640 − 384 − m] × [m, 480 − 256 − m], with margin m = 66 px.
+2. Each of the window's 4 corners (x₀, y₀), (x₀+383, y₀), (x₀+383, y₀+255), (x₀, y₀+255) moves by δx, δy ~ U(−ρ, ρ), independently.
+3. H_0to1 maps the 4 moved corners onto the window's corners (0, 0), (383, 0), (383, 255), (0, 255); image B = `cv2.warpPerspective(thermal, H_0to1, (384, 256))`.
+4. If H_0to1 brings an RGB image corner close to the line it sends to infinity, steps 1–3 are drawn again. Rule: each of the 4 RGB image corners has w ≥ 0.2 under H_0to1 (w = the homogeneous coordinate before division, scaled to 1 at the mean of the 4 moved corners, in RGB pixels). w is proportional to the signed distance from that line, so every RGB corner stays on the window's side of it and at least 1/5 as far from it as the mean of the moved corners.
 
-Ranges follow XoFTR's homography benchmark (Tuzcuoğlu et al., CVPR 2024, §5.3): scale [0.8, 1.2], perspective [−0.15, +0.15], rotation [−15°, +15°]. XoFTR gives no definition of "perspective" and no translation range, and its repository has no homography-generation code (checked at commit `e0fbea4`). We therefore define the warp as follows.
+Training uses ρ = 64 (a new warp per sample), the stored val/test warps ρ = 48. Both use the same window positions: the margin is set by ρ = 64 (+2 px for interpolation), so evaluation never sees a translation that training did not cover. The moved corners stay at least 2 px inside the image, so image B never has empty pixels.
 
-All parameters are drawn independently and uniformly:
+| | Window | Window position (translation) | Corner move | Scale | Rotation (p90) |
+|---|---|---|---|---|---|
+| train | 384×256 (32% of the RGB image) | ±62 × ±46 px | ρ = 64: median 49 px, max 79 px | 0.72–1.28 | 7.7° |
+| val / test | 384×256 | ±62 × ±46 px | ρ = 48: median 37 px, max 59 px | 0.79–1.21 | 5.7° |
 
-- s ~ U(0.8, 1.2), θ ~ U(−15°, 15°), p_x, p_y ~ U(−0.15, 0.15)
-- c_x = (W − 1)/2, c_y = (H − 1)/2 (image centre; W = 640, H = 480)
+20,000 samples per ρ, with step 4. Corner move = mean distance the 4 window corners move. Scale and rotation of the similarity transform closest (least squares) to the map from the window's corners to the moved corners. ρ = 48 matches the typical size of XoFTR's warps used before (median 37 px at the corners of a 320×224 centred window; see How we got here). In 100,000 samples per ρ, no moved quadrilateral left the image or stopped being convex (5,000 per ρ are checked in `tests/test_msrs_data.py`).
 
-```
-T = [[1, 0, -c_x], [0, 1, -c_y], [0, 0, 1]]          # move origin to the image centre
-P = [[1, 0, 0], [0, 1, 0], [p_x / c_x, p_y / c_y, 1]] # perspective
-S = [[s cosθ, -s sinθ, 0], [s sinθ, s cosθ, 0], [0, 0, 1]]
-H = T⁻¹ · S · P · T,   normalised so that H[2,2] = 1
-```
+**Why step 4.** The corner error is measured at the RGB image corners, which lie well outside the window. A strong perspective warp of the window can put an RGB corner near the line H_0to1 sends to infinity, or beyond it: that corner then maps thousands of pixels away, or to the wrong side, and its error says nothing about the match. Without step 4, 1.7% of ρ = 64 warps have an RGB corner beyond the line. The rule redraws 5.4% of ρ = 64 warps and 0.38% of ρ = 48 warps; the farthest mapped RGB corner is then about 2,500 px (p99 1,600 px at ρ = 64, 1,200 px at ρ = 48).
 
-So "perspective ±0.15" means: in centred coordinates normalised by the half-size (x/c_x, y/c_y ∈ [−1, 1]), the projective coefficients of the warp (the bottom row [p_x/c_x, p_y/c_y, 1]) are p_x and p_y, each in [−0.15, 0.15]. There is no translation.
+Implementation: `sample_corner_warp(rng, rho)` in `src/datasets/msrs_homography.py`, with `rng = numpy.random.default_rng(seed)`; each draw takes x₀, then y₀, then the 8 corner moves (corner by corner, x before y), repeated until step 4 passes. H_0to1 is solved exactly from the 4 point pairs in float64 (`homography_from_points`), with the moved corners centred on their mean, and scaled so that their mean maps with w = 1: the window is then on the w > 0 side, which the training supervision keeps.
 
-**This is a stronger warp than "corner moves by at most 0.15".** At a corner (±1, ±1 in normalised coordinates) the projective denominator is 1 ± p_x ± p_y, which ranges from 0.7 to 1.3. Perspective alone can therefore move a corner by up to about 0.43 × the half-size (corner (−1, −1) with p_x = p_y = 0.15 goes to (−1.43, −1.43)), whereas a corner-displacement definition with the same ±0.15 caps it at 0.15 × the half-size. Compare against other papers' "±0.15" with this in mind.
+### How we got here
 
-Implementation: the homography sampler `sample_homography(rng, w, h)` in `scripts/match_pairs.py` (lines 22–32), with `rng = numpy.random.default_rng(seed)`; each call draws s, then θ, then (p_x, p_y). Training and the fixed val/test warps all use this same function.
+**First protocol: full canvas.** Image B was the whole thermal image warped into the 640×480 canvas, with H from XoFTR's ranges (scale [0.8, 1.2], rotation [−15°, 15°], perspective [−0.15, 0.15], no translation; `sample_homography` in `scripts/match_pairs.py`). That leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. Our first fine-tuning run learned to read H from the outline instead of matching RGB to thermal (Black-border check under Evaluation: AUC@10 99.3 with the borders, 12.6 from the outline alone, 37.7–50.5 with the outline hidden).
+
+**Second protocol: centred window.** To remove the outline, image B became the centred 320×224 window of the warped image, which lies inside it for every warp in those ranges. The second fine-tuning run (r2) reached AUC@10 42.95 on val (plain RANSAC 3 px, ELoFTR's coarse threshold 0.2), against 0.15 for official ELoFTR.
+
+**Position check.** XoFTR's warps have no translation and rotate and scale about the image centre, and the window was always centred, so the RGB centre always landed on the window centre, in training and evaluation alike. Moving the window d px in a random direction (same val pairs, same warps, all 344 pairs; coarse threshold 0.05, 2 px), r2 scored:
+
+| Window shift d (px) | 0 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|
+| AUC@10, RANSAC with local optimisation | 55.3 | 51.9 | 47.4 | 36.1 | 14.0 | 1.3 |
+| AUC@10, plain RANSAC | 46.3 | 46.8 | 41.3 | 28.9 | 13.2 | 0.8 |
+
+A 16 px shift changes about 5% of the window's content but costs about 20 points, so the drop comes from the position, not from harder content: r2 learned where matches usually are under that warp distribution. A real RGB–thermal camera pair always has some offset, so the centred window overstates what the model can do.
+
+**Why this warp.** Adding translation to the global warp and keeping a fixed centred window forces one window to fit the worst warp of all: with XoFTR's ranges and ±32 px translation, the largest such window is 256×160 (13% of the image), ±64 px gives 192×96 (6%). Taking the largest window that fits each warp instead makes the window size depend on the warp (a mild warp gives a large window), which hands the model a hint about H and gives mild warps more matches and a smaller corner-error lever arm. The 4-corner warp avoids both: the window has one fixed size, its position is independent of its deformation, and it covers rotation, scale, perspective and translation together.
+
+The first two protocols' code is in the git history (commits before the 4-corner warp); `scripts/check_border_shortcut.py` regenerates the first protocol's val warps to reproduce its table.
 
 ## Seeds and reproducibility
 
 | What | Seed | How |
 |---|---|---|
 | Splits | none | fixed frame-ID blocks (see Splits) |
-| Test warps, `data/msrs/test_warps.json` | 0 | 5 per pair (1,850 test cases); `default_rng(0)`; pairs in sorted file-name order, 5 `sample_homography` calls per pair in a row |
-| Official-test warps, `data/msrs/official_test_warps.json` | 0 | 5 per pair (1,805 cases); same rule, its own `default_rng(0)` |
-| Val warps, `data/msrs/val_warps.json` | 0 | 1 per pair (344 cases); `default_rng(0)`, one call per pair in sorted file-name order |
-| Train warps | run seed | a new H per sample; the generator is seeded from the run seed, recorded in the training run's `run.json` |
+| Test warps, `data/msrs/test_warps.json` | 0 | 5 per pair (1,850 cases), ρ = 48; `default_rng(0)`; pairs in sorted file-name order, 5 `sample_corner_warp` calls per pair in a row |
+| Official-test warps, `data/msrs/official_test_warps.json` | 1 | 5 per pair (1,805 cases); same rule, `default_rng(1)` |
+| Val warps, `data/msrs/val_warps.json` | 2 | 3 per pair (1,032 cases); same rule, `default_rng(2)` |
+| Train warps | run seed | a new warp per sample, ρ = 64; the generator is seeded from the run seed, recorded in the training run's `run.json` |
 
-The warps files are made by `scripts/make_warps.py --split {test,official_test,val}`. In each file `H[name]` is a list of `n_warps` homographies. The two test files are seeded separately, so a pair that is in both gets different warps in each. `MSRSHomographyDataset` returns one item per (pair, warp), with `warp_id` = the index in that list.
+The warps files are made by `scripts/make_warps.py --split {test,official_test,val}`. In each file, for every pair, `H[name]`, `origin[name]` (window top-left corner) and `corners[name]` (the 4 moved corners) are lists of `n_warps` entries; `crop_wh`, `rho`, `margin` and `min_corner_w` record the settings. `MSRSHomographyDataset` returns one item per (pair, warp), with `warp_id` = the index in those lists, and refuses a warps file made for another window size.
 
-Five warps per test pair make the test less dependent on one lucky or unlucky warp per image. The 5 warps of one pair share the same images, so they are not independent: bootstrap confidence intervals resample pairs (with all 5 of their warps), not single cases.
+Several warps per pair make the result less dependent on one lucky or unlucky warp per image. Val has 3 per pair: with the second protocol, 5 warps per val pair changed r2's AUC@10 by 0.2 points (42.77 vs 42.95), so 3 is enough to steady the checkpoint choice. The warps of one pair share the same images, so they are not independent: bootstrap confidence intervals resample pairs (with all their warps), not single cases.
 
 Day/night label = last letter of the MSRS file name (`D` or `N`). MSRS version: commit `5fa66e33c5ba875eec4de4f5a5bf609bdcc566c5` of github.com/Linfeng-Tang/MSRS.
-
-Size of the warp (5,000 samples, all three ranges together, 640×480): on average 89% of the RGB pixels land inside the warped thermal image, 69% in the worst sample. The perspective part alone moves a corner by 10% of the half-size on average, at most 43%.
-
-Other definitions we considered and did not use: corner displacement of up to 0.15 × half the image size per corner (Kornia `RandomPerspective(distortion_scale)`, `kornia/augmentation/random_generator/_2d/perspective.py` lines 135–146, commit `ca13a9e`; SuperPoint `superpoint/models/homographies.py` lines 159–171, commit `1411bbd`).
 
 ## Evaluation
 
 `scripts/eval_homography.py`, the same for every method.
 
-- **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.RANSAC, 3.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call (OpenCV 4.8's RANSAC gives the same Ĥ for the same matches either way). Ĥ maps RGB pixels to image B, like H_0to1.
-- **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) of the RGB image mapped by Ĥ and by the true H_0to1. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator.
+- **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.USAC_ACCURATE, 2.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call. `USAC_ACCURATE` is OpenCV's RANSAC with local optimisation: each new best Ĥ is refitted on the matches that agree with it (LO-RANSAC, Chum et al. 2003). ELoFTR keeps coarse matches with confidence above 0.05 (upstream default 0.2). Ĥ maps RGB pixels to image B, like H_0to1. Plain RANSAC is also reported for the main results (`--estimator ransac --reproj 3 --coarse-thr 0.2`, the earlier settings).
+- **How these settings were chosen:** on the second protocol's val split, with r2's matches cached once at threshold 0.01 and filtered afterwards (60 combinations: threshold 0.01–0.5 × plain RANSAC or USAC_MAGSAC × 1–8 px, then `USAC_ACCURATE` at 1.5/2/3 px). Against the earlier 0.2 / RANSAC 3 px (AUC@10 42.95): threshold 0.05 + RANSAC 2 px gave 46.34 (paired gain +3.4, 95% CI [+0.4, +6.4]); `USAC_ACCURATE` 2 px gave 55.28 (+12.3 [+9.6, +15.2]); USAC_MAGSAC was worse in every setting. On 5 fresh warps per val pair the gains held (+3.8 and +13.2). Thresholds of 5 px and more collapsed (about 20 AUC@10): the matches cover only the window, and a loose threshold accepts an Ĥ that fits them but extrapolates badly to the RGB corners. On the current protocol's val, they still beat plain RANSAC 3 px with threshold 0.2 (AUC@10: r2 1.67 vs 1.20, official ELoFTR 0.07 vs 0.06).
+- **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) of the RGB image mapped by Ĥ and by the true H_0to1. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator. This is the headline metric.
+- **Window error:** the same at the 4 corners of image B, where the two images overlap: the RGB points that land on them under H_0to1, mapped by Ĥ. The corner error extrapolates to RGB corners far outside the window (more so when the window sits near an edge); the window error does not. Reported as AUC and median next to the corner error (`window` in `summary.json`, `window_auc10` in `runs.csv`).
 - **AUC@t:** area under the recall-vs-corner-error curve from 0 to t px, divided by t, over all (pair, warp) cases. Same definition as DKM / glue-factory: recall is linear between the sorted errors, integrated with the trapezoid rule. Reported at 3, 5, 10 and 20 px. Check: errors {0, 0, ∞, ∞} give 0.5 at every t.
-- **Also reported:** success@3/5/10 px (share of cases with corner error ≤ t), median corner error (∞ counts), the number of cases with an Ĥ and their mean error, mean number of matches, mean RANSAC inlier ratio (over the cases with at least 4 matches, where RANSAC runs). Overall, day and night.
+- **Also reported:** success@3/5/10 px (share of cases with corner error ≤ t), median corner error (∞ counts), the number of cases with an Ĥ and their mean error, mean number of matches, mean RANSAC inlier ratio (over the cases with at least 4 matches, where RANSAC runs). Overall, day and night. `per_warp.csv` also has `window_offset`, the distance of the window centre from the image centre.
 - **95% CIs:** bootstrap over pairs, B = 10,000, seed 0. The warps of a sampled pair stay together. `--compare a.csv b.csv` gives a paired bootstrap of the AUC difference between two methods on the same cases.
-- **Methods:** `identity` (Ĥ = I), `sift` (OpenCV SIFT, brute force, ratio test 0.8, CPU), `eloftr` (full model, default inference config, RepVGG fused; `--ckpt` takes the official `.ckpt` or a state_dict `.pt`). Weights and inputs are FP32, but upstream's inference path runs the fine-matching correlation under FP16 autocast (`src/loftr/utils/fine_matching.py`); we keep that as upstream has it. ELoFTR runs with deterministic CUDA kernels (`torch.use_deterministic_algorithms`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`): without them, reruns on the same pair differed by several px of corner error. With them, two val runs give identical rows on the same GPU, at no measurable cost in speed; other GPUs can still give slightly different numbers. Another method is added as a matcher in `MATCHERS`: a function from two uint8 grayscale images to two arrays of matched points.
+- **Methods:** `identity` (Ĥ = I), `sift` (OpenCV SIFT, brute force, ratio test 0.8, CPU), `eloftr` (full model, default inference config except the coarse threshold, RepVGG fused; `--ckpt` takes the official `.ckpt` or a state_dict `.pt`). Weights and inputs are FP32, but upstream's inference path runs the fine-matching correlation under FP16 autocast (`src/loftr/utils/fine_matching.py`); we keep that as upstream has it. ELoFTR runs with deterministic CUDA kernels (`torch.use_deterministic_algorithms`, `CUBLAS_WORKSPACE_CONFIG=:4096:8`): without them, reruns on the same pair differed by several px of corner error. With them, two val runs give identical rows on the same GPU, at no measurable cost in speed; other GPUs can still give slightly different numbers. Another method is added as a matcher in `MATCHERS`: a function from two uint8 grayscale images to two arrays of matched points.
 - **Time:** `ms_match` is the matcher time of one pass per case, for reference only. Reported runtimes follow the timing protocol, not this number.
 
-Outputs go to `dump/eval/<method>_<split>[_full][_<tag>]/` (or `--out`) (`_full` with `--full-canvas`): `per_warp.csv` (one row per case) and `summary.json` (settings and metrics; strict JSON, with `null` for infinite or undefined values).
+Outputs go to `dump/eval/<method>_<split>[_full][_<tag>]/` (or `--out`) (`_full` with `--full-canvas`, which warps into the full 640×480 canvas with black borders, the window placed at its position; only for comparing zero-shot methods with published full-canvas numbers): `per_warp.csv` (one row per case) and `summary.json` (settings, warps file settings and metrics; strict JSON, with `null` for infinite or undefined values).
 
 ```
 python scripts/eval_homography.py --method sift --split val
 python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split val --tag official
 ```
 
-Pipeline check: with the thermal image replaced by the warped RGB image (first 40 val pairs), SIFT gets AUC@10 96.1 and official ELoFTR 92.0 with the 320×224 window (98.6 and 97.0 on the full canvas), so near-zero cross-modal scores come from the matchers, not from the evaluation.
+Pipeline check (second protocol): with the thermal image replaced by the warped RGB image (first 40 val pairs), SIFT gets AUC@10 96.1 and official ELoFTR 92.0 with the 320×224 window (98.6 and 97.0 on the full canvas), so near-zero cross-modal scores come from the matchers, not from the evaluation.
+
+**Shortcut checks** (current protocol). `scripts/check_shortcuts.py` tests whether a model scores without matching RGB to thermal: same val warps, windows, matcher and RANSAC, with image B replaced by a constant gray window, a window of noise, or the window cut from another scene's thermal image; plus Ĥ = the undeformed window at the centre of its position range, without matching. A model that matches scores about 0 on all four. It also gives AUC@10 by the distance of the window centre from the image centre, from `per_warp.csv` files: a model that learned where matches usually are does better near the centre.
+
+```
+python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt --per-warp dump/eval/eloftr_val_official/per_warp.csv
+```
 
 **Black-border check** (full canvas, before the window was introduced). Warping into the full 640×480 canvas leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. `scripts/check_border_shortcut.py` tests whether a matcher reads H from that outline instead of matching RGB to thermal: same val warps and metric, with the warped image replaced by a gray image warped the same way (outline only, no thermal content), by the thermal image warped with reflected borders (content, no outline), or with the empty areas filled with noise. Val AUC@10 / median corner error, 344 pairs:
 
@@ -118,7 +137,7 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 |---|---|---|
 | Start | official `eloftr_outdoor.ckpt`, converted with `scripts/convert_checkpoint.py` | load checked: no missing or unexpected keys |
 | Model | `configs/loftr/eloftr_full.py`, NPE `[832, 832, 832, 832]`, unfused (no `reparameter`) | same as inference with the official weights |
-| Data | block train split (730 pairs), a new random H per sample; RGB 640×480, thermal the 320×224 window | no black borders (see Synthetic homographies) |
+| Data | block train split (730 pairs), a new 4-corner warp per sample (ρ = 64); RGB 640×480, thermal the 384×256 window | no black borders, no fixed position (see Synthetic homographies) |
 | Batch | 4 | 11.9 GB peak on a 15 GB T4 (smoke test, full canvas; less with the window) |
 | Precision | FP32 | fits in memory; avoids fp16 attention problems on T4 |
 | Optimiser | AdamW, weight decay 0.1 (`TRAINER.ADAMW_DECAY`) | upstream config |
@@ -127,10 +146,10 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 | Length | 5,490 steps = 30 epochs of 183 steps | same number of epochs as the paper |
 | LR schedule | halve at epochs 8, 12, 16, 20, 24 (steps 1464, 2196, 2928, 3660, 4392) | upstream milestones, counted in our epochs |
 | Checkpoints | weights every 366 steps (2 epochs) plus the final step (`step_XXXXX.pt`) | the checkpoint is chosen on val |
-| Checkpoint choice | highest AUC@10 px on block val (344 pairs, 1 warp each), same matcher settings as the test; ties go to the earlier step | the test split is used once, for the chosen checkpoint |
+| Checkpoint choice | highest AUC@10 px on block val (344 pairs, 3 warps each), same matcher and RANSAC settings as the test (`scripts/select_checkpoint.py`); ties go to the earlier step | the test split is used once, for the chosen checkpoint |
 
-Command (Colab, writes to the Drive folder `runs/r1`):
+Runs: r1 (first protocol, full canvas), r2 (second protocol, centred window), r3 (this protocol). Same settings otherwise. Command (Colab, `colab/train_r3.ipynb`, writes to the Drive folder `runs/r3`):
 
 ```
-python scripts/train_homography.py --ckpt eloftr_outdoor_state.pt --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366 --out runs/r1
+python scripts/train_homography.py --ckpt eloftr_outdoor_state.pt --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366 --out runs/r3
 ```
