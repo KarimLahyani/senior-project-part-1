@@ -1,0 +1,45 @@
+{
+ "args": {
+  "ckpt": "/content/drive/MyDrive/rgbt-registration-colab/eloftr_outdoor_state.pt",
+  "data": "data/msrs",
+  "pairs": null,
+  "out": "/content/drive/MyDrive/rgbt-registration-colab/runs/r2",
+  "steps": 5490,
+  "batch_size": 4,
+  "lr": 0.0005,
+  "warmup": 200,
+  "milestones": [
+   1464,
+   2196,
+   2928,
+   3660,
+   4392
+  ],
+  "seed": 1,
+  "workers": 2,
+  "log_every": 50,
+  "save_every": 183,
+  "keep_every": 366
+ },
+ "n_pairs": 730,
+ "image1_wh": [
+  320,
+  224
+ ],
+ "environment": {
+  "python": "3.13.16",
+  "cuda": "13.0",
+  "gpu": "NVIDIA L4",
+  "packages": {
+   "torch": "2.14.1+cu130",
+   "torchvision": "0.29.1+cu130",
+   "numpy": "2.4.6",
+   "opencv-python": "5.1.0.95",
+   "opencv-python-headless": "5.1.0.95",
+   "kornia": "0.9.2",
+   "einops": "0.8.2",
+   "loguru": "0.8.0",
+   "yacs": "0.1.8"
+  }
+ }
+}

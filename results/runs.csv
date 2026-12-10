@@ -1,5 +1,13 @@
-run,method,checkpoint,split,image1,n_cases,auc5,auc10,auc20,median_error,mean_matches,git_commit,note
-eloftr_official_val,eloftr,eloftr_outdoor.ckpt,val,320x224,344,0.00,0.15,1.28,224.99,95.5,79c7562,
-eloftr_official_val_full,eloftr,eloftr_outdoor.ckpt,val,full,344,0.32,1.72,11.14,26.20,352.1,79c7562,"old full-canvas protocol, for comparison with published numbers only"
-identity_val,identity,,val,320x224,344,0.00,0.00,0.00,217.73,0.0,79c7562,
-sift_val,sift,,val,320x224,344,0.00,0.00,0.00,417.62,51.4,79c7562,
+run,method,checkpoint,split,protocol,image1,inference,n_cases,auc5,auc10,auc20,median_error,window_auc10,mean_matches,git_commit,note
+eloftr_official_val,eloftr,eloftr_outdoor.ckpt,val,centred,320x224,"ransac 3px, thr 0.2",344,0.00,0.15,1.28,224.99,,95.5,79c7562,
+eloftr_official_val_4corner,eloftr,eloftr_outdoor.ckpt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.00,0.07,1.62,133.35,2.55,397.3,8236eef,
+eloftr_official_val_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.00,0.06,1.43,146.19,2.11,127.0,8236eef,
+eloftr_official_val_full,eloftr,eloftr_outdoor.ckpt,val,full-canvas,full,"ransac 3px, thr 0.2",344,0.32,1.72,11.14,26.20,,352.1,79c7562,"old full-canvas protocol, for comparison with published numbers only"
+eloftr_r2_val,eloftr,step_02928.pt,val,centred,320x224,"ransac 3px, thr 0.2",344,27.07,42.95,61.12,5.19,,594.8,d162e56,"fine-tuned run r2 (border-free window), val-best of 15 checkpoints; inflated by the window-position shortcut, 1.67 under the 4corner protocol"
+eloftr_r2_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.57,1.67,5.13,65.73,5.49,750.5,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
+eloftr_r2_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.32,1.20,3.62,76.08,4.38,393.8,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
+identity_val,identity,,val,centred,320x224,,344,0.00,0.00,0.00,217.73,,0.0,79c7562,
+identity_val_4corner,identity,,val,4corner,384x256,,1032,0.00,0.00,0.00,189.16,0.00,0.0,8236eef,
+sift_val,sift,,val,centred,320x224,ransac 3px,344,0.00,0.00,0.00,417.62,,51.4,79c7562,
+sift_val_4corner,sift,,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.00,0.00,433.11,0.00,49.8,8236eef,
+sift_val_4corner_ransac3,sift,,val,4corner,384x256,ransac 3px,1032,0.00,0.00,0.00,433.15,0.00,49.8,8236eef,

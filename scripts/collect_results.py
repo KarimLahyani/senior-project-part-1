@@ -12,8 +12,15 @@ import json
 from pathlib import Path
 
 RESULTS = Path(__file__).resolve().parents[1] / 'results'
-COLUMNS = ['run', 'method', 'checkpoint', 'split', 'image1', 'inference', 'n_cases',
+COLUMNS = ['run', 'method', 'checkpoint', 'split', 'protocol', 'image1', 'inference', 'n_cases',
            'auc5', 'auc10', 'auc20', 'median_error', 'window_auc10', 'mean_matches', 'git_commit', 'note']
+
+
+def protocol(doc):
+    """How image B was made: 'full-canvas', 'centred' window or '4corner' (random window, corners moved)."""
+    if doc.get('warps'):
+        return '4corner'
+    return 'full-canvas' if doc.get('image1_wh') == [640, 480] else 'centred'
 
 
 def inference(doc):
@@ -42,6 +49,7 @@ def row(run, doc):
         'run': run, 'method': doc['method'],
         'checkpoint': Path(doc['ckpt']).name if doc.get('ckpt') else '',
         'split': doc['split'],
+        'protocol': protocol(doc),
         'image1': 'full' if doc.get('image1_wh') == [640, 480] else 'x'.join(map(str, doc['image1_wh'])),
         'inference': inference(doc),
         'n_cases': m['n'], 'auc5': pct(m['auc5']), 'auc10': pct(m['auc10']), 'auc20': pct(m['auc20']),
