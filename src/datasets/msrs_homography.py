@@ -14,6 +14,9 @@ usually are (docs/protocol.md). Train uses RHO_TRAIN, the stored warps RHO_EVAL,
 the same window positions. A warp that brings an RGB image corner close to the line H sends to
 infinity is drawn again: the corner error is measured at those corners.
 
+augment=True (training only) applies photometric changes to each image independently
+(photometric_augment); the warp and H_0to1 are not affected.
+
 crop=None gives image1 as the full 640x480 canvas with black borders (H_0to1 then places the
 window back at its position), only for comparisons with published full-canvas numbers.
 
@@ -40,6 +43,14 @@ RHO_EVAL = 48         # max corner move in px, stored val/test warps
 MARGIN = RHO_TRAIN + 2  # window kept this far from the image edge, train and eval alike
 MIN_CORNER_W = 0.2     # min w of the RGB image corners under H (w = 1 at the mean of the moved corners)
 MAX_DRAWS = 1000
+# Photometric augmentation, each change applied with probability p, independently per image
+AUGMENT = {
+    'contrast': (0.5, (0.7, 1.3)),    # (p, range of the contrast factor about the image mean)
+    'brightness': (0.5, (0.75, 1.33)),  # gain (exposure), drawn log-uniform
+    'gamma': (0.5, (0.7, 1.5)),       # exponent, drawn log-uniform
+    'blur': (0.3, (0.5, 1.5)),        # Gaussian sigma in px
+    'noise': (0.3, (0.0, 0.03)),      # Gaussian noise std
+}
 
 
 def window_corners(crop_wh=CROP_WH):
@@ -99,6 +110,33 @@ def image_corner_w(H):
     return (corners @ np.asarray(H).T)[:, 2]
 
 
+def photometric_augment(img, rng):
+    """Random contrast, brightness, gamma, blur and noise (AUGMENT) on a float32 image in [0, 1].
+
+    Draws all random values in a fixed order whatever is applied, so one image's draws do not
+    depend on which changes the previous one got.
+    """
+    keys = ('contrast', 'brightness', 'gamma', 'blur', 'noise')
+    use = {k: rng.random() < AUGMENT[k][0] for k in keys}
+    val = {k: float(np.exp(rng.uniform(*np.log(AUGMENT[k][1])))) if k in ('gamma', 'brightness')
+           else float(rng.uniform(*AUGMENT[k][1])) for k in keys}
+    noise = rng.standard_normal(img.shape).astype(np.float32)
+    out = img
+    if use['contrast']:
+        mean = out.mean()  # about the mean, so dark (night) images are not pushed to 0
+        out = (out - mean) * val['contrast'] + mean
+    if use['brightness']:
+        out = out * val['brightness']
+    out = np.clip(out, 0, 1)
+    if use['gamma']:
+        out = out ** val['gamma']
+    if use['blur']:
+        out = cv2.GaussianBlur(out, (0, 0), val['blur'])
+    if use['noise']:
+        out = out + noise * val['noise']
+    return np.clip(out, 0, 1).astype(np.float32)
+
+
 def place_window(H, origin):
     """H_0to1 of a window, as a map into the full canvas with the window at origin."""
     return np.array([[1, 0, origin[0]], [0, 1, origin[1]], [0, 0, 1.0]]) @ H
@@ -119,7 +157,8 @@ def find_pair_dir(raw, name):
 
 
 class MSRSHomographyDataset(Dataset):
-    def __init__(self, root='data/msrs', split='train', warps=None, crop=CROP_WH, rho=RHO_TRAIN):
+    def __init__(self, root='data/msrs', split='train', warps=None, crop=CROP_WH, rho=RHO_TRAIN,
+                 augment=False):
         """
         Args:
             root: folder with raw/, splits/ and the *_warps.json files.
@@ -129,11 +168,17 @@ class MSRSHomographyDataset(Dataset):
             crop: (w, h) of the window, or None for the full 640x480 canvas with black
                 borders. The stored warps must have been made for this window size.
             rho: max corner move of the training warps.
+            augment: photometric augmentation (photometric_augment); training only.
         """
         if split not in SPLITS:
             raise ValueError(f'unknown split {split!r}')
         root = Path(root)
+        if augment and split != 'train':
+            raise ValueError('augmentation is for the train split only')
+        if augment and crop is None:
+            raise ValueError('augmentation would change the black borders of the full canvas')
         self.split = split
+        self.augment = augment
         self.crop = tuple(crop) if crop is not None else None
         self.window_wh = self.crop or CROP_WH
         self.rho = rho
@@ -157,7 +202,7 @@ class MSRSHomographyDataset(Dataset):
                    if not crop_inside(np.asarray(self.H[n][k], dtype=np.float64), self.window_wh)]
             if bad:
                 raise ValueError(f'{len(bad)} warps leave empty pixels in the window, e.g. {bad[0]}')
-        self._rng, self._rng_seed = None, None
+        self._rng, self._aug_rng, self._rng_seed = None, None, None
 
     def __len__(self):
         # Item i = pair i // n_warps, warp i % n_warps.
@@ -171,6 +216,8 @@ class MSRSHomographyDataset(Dataset):
         seed = torch.initial_seed()
         if self._rng_seed != seed:
             self._rng, self._rng_seed = np.random.default_rng(seed), seed
+            # separate stream, so the warps are the same with and without augmentation
+            self._aug_rng = np.random.default_rng([seed, 1])
         return self._rng
 
     def origin(self, name, warp_id):
@@ -205,9 +252,14 @@ class MSRSHomographyDataset(Dataset):
             H, origin = self._random_warp()
         warped = cv2.warpPerspective(thermal, H, self.crop or (W, H_IMG), flags=cv2.INTER_LINEAR,
                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        rgb, warped = rgb.astype(np.float32) / 255, warped.astype(np.float32) / 255
+        if self.augment:
+            self._random_rng()
+            rgb = photometric_augment(rgb, self._aug_rng)
+            warped = photometric_augment(warped, self._aug_rng)
         return {
-            'image0': torch.from_numpy(rgb).float()[None] / 255,     # (1, 480, 640)
-            'image1': torch.from_numpy(warped).float()[None] / 255,  # (1, h, w) of the window
+            'image0': torch.from_numpy(rgb)[None],     # (1, 480, 640)
+            'image1': torch.from_numpy(warped)[None],  # (1, h, w) of the window
             'H_0to1': torch.from_numpy(H).float(),                   # (3, 3)
             'origin': torch.from_numpy(origin).float(),              # window's top left in image0
             'scale0': torch.ones(2),  # images are used at their original size

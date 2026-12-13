@@ -153,6 +153,7 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 | Start | official `eloftr_outdoor.ckpt`, converted with `scripts/convert_checkpoint.py` | load checked: no missing or unexpected keys |
 | Model | `configs/loftr/eloftr_full.py`, NPE `[832, 832, 832, 832]`, unfused (no `reparameter`) | same as inference with the official weights |
 | Data | block train split (730 pairs), a new 4-corner warp per sample (ρ = 64); RGB 640×480, thermal the 384×256 window | no black borders, no fixed position (see Synthetic homographies) |
+| Augmentation | none up to r3; r4: photometric (`--augment photometric`), train split only, on each image independently and after the warp, intensities in [0, 1]: contrast ×U(0.7, 1.3) about the image mean, brightness gain 0.75–1.33 and gamma 0.7–1.5 (both log-uniform), each with p = 0.5; Gaussian blur σ ~ U(0.5, 1.5) px and Gaussian noise σ ~ U(0, 0.03), each with p = 0.3; applied in that order, clipped to [0, 1] after brightness and at the end | exposure, gain and night conditions vary in both modalities; a gain and contrast about the mean keep dark night images from clipping to black; the geometry is untouched, so H_0to1 stays exact, and the augmentation draws use their own random stream, so the warps match the run without augmentation |
 | Batch | 4 | 11.9 GB peak on a 15 GB T4 (smoke test, full canvas; less with the window) |
 | Precision | FP32 | fits in memory; avoids fp16 attention problems on T4 |
 | Optimiser | AdamW, weight decay 0.1 (`TRAINER.ADAMW_DECAY`) | upstream config |
@@ -163,7 +164,7 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 | Checkpoints | weights every 366 steps (2 epochs) plus the final step (`step_XXXXX.pt`) | the checkpoint is chosen on val |
 | Checkpoint choice | highest AUC@10 px on block val (344 pairs, 3 warps each), same matcher and RANSAC settings as the test (`scripts/select_checkpoint.py`); ties go to the earlier step | the test split is used once, for the chosen checkpoint |
 
-Runs: r1 (first protocol, full canvas), r2 (second protocol, centred window), r3 (this protocol). Same settings otherwise. Command (Colab, `colab/train_r3.ipynb`, writes to the Drive folder `runs/r3`):
+Runs: r1 (first protocol, full canvas), r2 (second protocol, centred window), r3 (this protocol), r4 (r3 + photometric augmentation, `colab/train_r4.ipynb`, adds `--augment photometric`). Same settings otherwise. Command for r3 (Colab, `colab/train_r3.ipynb`, writes to the Drive folder `runs/r3`):
 
 ```
 python scripts/train_homography.py --ckpt eloftr_outdoor_state.pt --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366 --out runs/r3
