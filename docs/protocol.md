@@ -82,6 +82,7 @@ Day/night label = last letter of the MSRS file name (`D` or `N`). MSRS version: 
 
 - **Estimate:** matches → `cv2.findHomography(pts0, pts1, cv2.USAC_ACCURATE, 2.0, maxIters=10000, confidence=0.99999)`, with `cv2.setRNGSeed(0)` before each call. `USAC_ACCURATE` is OpenCV's RANSAC with local optimisation: each new best Ĥ is refitted on the matches that agree with it (LO-RANSAC, Chum et al. 2003). ELoFTR keeps coarse matches with confidence above 0.05 (upstream default 0.2). Ĥ maps RGB pixels to image B, like H_0to1. Plain RANSAC is also reported for the main results (`--estimator ransac --reproj 3 --coarse-thr 0.2`, the earlier settings).
 - **How these settings were chosen:** on the second protocol's val split, with r2's matches cached once at threshold 0.01 and filtered afterwards (60 combinations: threshold 0.01–0.5 × plain RANSAC or USAC_MAGSAC × 1–8 px, then `USAC_ACCURATE` at 1.5/2/3 px). Against the earlier 0.2 / RANSAC 3 px (AUC@10 42.95): threshold 0.05 + RANSAC 2 px gave 46.34 (paired gain +3.4, 95% CI [+0.4, +6.4]); `USAC_ACCURATE` 2 px gave 55.28 (+12.3 [+9.6, +15.2]); USAC_MAGSAC was worse in every setting. On 5 fresh warps per val pair the gains held (+3.8 and +13.2). Thresholds of 5 px and more collapsed (about 20 AUC@10): the matches cover only the window, and a loose threshold accepts an Ĥ that fits them but extrapolates badly to the RGB corners. On the current protocol's val, they still beat plain RANSAC 3 px with threshold 0.2 (AUC@10: r2 1.67 vs 1.20, official ELoFTR 0.07 vs 0.06).
+- **Fixed from here on:** threshold 0.05 and `USAC_ACCURATE` 2 px are used for every later run and every method, fine-tuned checkpoints and baselines alike. They are not re-tuned or cross-validated per model, so all results stay comparable.
 - **Corner error:** mean distance between the 4 corners (0, 0), (639, 0), (0, 479), (639, 479) of the RGB image mapped by Ĥ and by the true H_0to1. A failure (fewer than 4 matches, or no Ĥ from RANSAC) counts as ∞ and stays in every denominator. This is the headline metric.
 - **Window error:** the same at the 4 corners of image B, where the two images overlap: the RGB points that land on them under H_0to1, mapped by Ĥ. The corner error extrapolates to RGB corners far outside the window (more so when the window sits near an edge); the window error does not. Reported as AUC and median next to the corner error (`window` in `summary.json`, `window_auc10` in `runs.csv`).
 - **AUC@t:** area under the recall-vs-corner-error curve from 0 to t px, divided by t, over all (pair, warp) cases. Same definition as DKM / glue-factory: recall is linear between the sorted errors, integrated with the trapezoid rule. Reported at 3, 5, 10 and 20 px. Check: errors {0, 0, ∞, ∞} give 0.5 at every t.
@@ -101,8 +102,22 @@ Pipeline check (second protocol): with the thermal image replaced by the warped 
 
 **Shortcut checks** (current protocol). `scripts/check_shortcuts.py` tests whether a model scores without matching RGB to thermal: same val warps, windows, matcher and RANSAC, with image B replaced by a constant gray window, a window of noise, or the window cut from another scene's thermal image; plus Ĥ = the undeformed window at the centre of its position range, without matching. A model that matches scores about 0 on all four. It also gives AUC@10 by the distance of the window centre from the image centre, from `per_warp.csv` files: a model that learned where matches usually are does better near the centre.
 
+Results on val (AUC@10; r3 = the third fine-tuning run, val-best step 3294):
+
+| Image B / window position | Official ELoFTR | r2 | r3 |
+|---|---|---|---|
+| real thermal window | 0.07 | 1.67 | 41.95 |
+| gray | 0.00 | | 0.00 |
+| noise | 0.00 | | 0.00 |
+| another scene's window | 0.00 | | 0.00 |
+| window centre 0–25 px from the image centre (158 cases) | 0.33 | 4.45 | 43.63 |
+| 25–50 px (501) | 0.00 | 1.65 | 44.07 |
+| 50 px and more (373) | 0.16 | 0.77 | 38.65 |
+
+Ĥ = the undeformed window without matching scores 0.00. r3 scores 0 without real thermal content, and unlike r2 its score does not peak when the window is near the centre; the lower score at 50 px and more matches the longer extrapolation from the window to the RGB corners there (window error, see Metrics). r2 does better near the centre. Day / night AUC@10 for r3: 46.87 / 37.60; median corner error 5.12 px; with plain RANSAC 3 px and threshold 0.2, 23.89.
+
 ```
-python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt --per-warp dump/eval/eloftr_val_official/per_warp.csv
+python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt weights/r3/step_03294.pt --per-warp results/eloftr_official_val_4corner/per_warp.csv results/eloftr_r2_val_4corner/per_warp.csv results/eloftr_r3_val_4corner/per_warp.csv
 ```
 
 **Black-border check** (full canvas, before the window was introduced). Warping into the full 640×480 canvas leaves black areas where no thermal pixel lands, and their outline is the image frame mapped by H. `scripts/check_border_shortcut.py` tests whether a matcher reads H from that outline instead of matching RGB to thermal: same val warps and metric, with the warped image replaced by a gray image warped the same way (outline only, no thermal content), by the thermal image warped with reflected borders (content, no outline), or with the empty areas filled with noise. Val AUC@10 / median corner error, 344 pairs:
