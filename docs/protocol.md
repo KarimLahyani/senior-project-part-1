@@ -102,19 +102,21 @@ Pipeline check (second protocol): with the thermal image replaced by the warped 
 
 **Shortcut checks** (current protocol). `scripts/check_shortcuts.py` tests whether a model scores without matching RGB to thermal: same val warps, windows, matcher and RANSAC, with image B replaced by a constant gray window, a window of noise, or the window cut from another scene's thermal image; plus Ĥ = the undeformed window at the centre of its position range, without matching. A model that matches scores about 0 on all four. It also gives AUC@10 by the distance of the window centre from the image centre, from `per_warp.csv` files: a model that learned where matches usually are does better near the centre.
 
-Results on val (AUC@10; r3 = the third fine-tuning run, val-best step 3294):
+Results on val (AUC@10; r3 = the third fine-tuning run, val-best step 3294; r4 = r3 + photometric augmentation, val-best step 5490):
 
-| Image B / window position | Official ELoFTR | r2 | r3 |
-|---|---|---|---|
-| real thermal window | 0.07 | 1.67 | 41.95 |
-| gray | 0.00 | | 0.00 |
-| noise | 0.00 | | 0.00 |
-| another scene's window | 0.00 | | 0.00 |
-| window centre 0–25 px from the image centre (158 cases) | 0.33 | 4.45 | 43.63 |
-| 25–50 px (501) | 0.00 | 1.65 | 44.07 |
-| 50 px and more (373) | 0.16 | 0.77 | 38.65 |
+| Image B / window position | Official ELoFTR | r2 | r3 | r4 |
+|---|---|---|---|---|
+| real thermal window | 0.07 | 1.67 | 41.95 | 12.66 |
+| gray | 0.00 | | 0.00 | 0.00 |
+| noise | 0.00 | | 0.00 | 0.00 |
+| another scene's window | 0.00 | | 0.00 | 0.00 |
+| window centre 0–25 px from the image centre (158 cases) | 0.33 | 4.45 | 43.63 | 14.01 |
+| 25–50 px (501) | 0.00 | 1.65 | 44.07 | 14.18 |
+| 50 px and more (373) | 0.16 | 0.77 | 38.65 | 10.30 |
 
 Ĥ = the undeformed window without matching scores 0.00. r3 scores 0 without real thermal content, and unlike r2 its score does not peak when the window is near the centre; the lower score at 50 px and more matches the longer extrapolation from the window to the RGB corners there (window error, see Metrics). r2 does better near the centre. Day / night AUC@10 for r3: 46.87 / 37.60; median corner error 5.12 px; with plain RANSAC 3 px and threshold 0.2, 23.89.
+
+r4 passes the same checks but scores far lower than r3, at every one of its 15 checkpoints (best 12.66, at the last step; 95% CI 11.1–14.2; day / night 15.94 / 9.79; median corner error 14.59 px; window AUC@10 41.52 against 70.56; with plain RANSAC 3 px and threshold 0.2, 5.83). It finds about as many matches (830 against 880 for r3) but places them less precisely: AUC@3 0.54 against 8.06. In training its fine-level loss stayed about 4 times r3's from the first few hundred steps, its coarse loss about 1.8 times. The likely cause is blur and noise, which remove the detail the fine stage relies on; a run without them tests this.
 
 ```
 python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt weights/r3/step_03294.pt --per-warp results/eloftr_official_val_4corner/per_warp.csv results/eloftr_r2_val_4corner/per_warp.csv results/eloftr_r3_val_4corner/per_warp.csv
