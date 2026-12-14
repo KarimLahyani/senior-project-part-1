@@ -25,7 +25,7 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config.default import get_cfg_defaults  # noqa: E402
-from src.datasets.msrs_homography import AUGMENT, MARGIN, MIN_CORNER_W, MSRSHomographyDataset  # noqa: E402
+from src.datasets.msrs_homography import AUGMENT, AUGMENT_MODES, MARGIN, MIN_CORNER_W, MSRSHomographyDataset  # noqa: E402
 from src.loftr import LoFTR  # noqa: E402
 from src.loftr.utils.supervision import compute_supervision_coarse, compute_supervision_fine  # noqa: E402
 from src.losses.loftr_loss import LoFTRLoss  # noqa: E402
@@ -84,8 +84,9 @@ def main():
     parser.add_argument('--warmup', type=int, default=100, help='linear warm-up from 0.1 * lr')
     parser.add_argument('--milestones', type=int, nargs='*', default=[], help='steps where lr halves')
     parser.add_argument('--seed', type=int, default=1)
-    parser.add_argument('--augment', choices=['none', 'photometric'], default='none',
-                        help='photometric: random contrast, brightness, gamma, blur, noise per image')
+    parser.add_argument('--augment', choices=['none', *AUGMENT_MODES], default='none',
+                        help='photometric: random contrast, brightness, gamma, blur, noise per image; '
+                             'tone: the same without blur and noise')
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--log-every', type=int, default=10)
     parser.add_argument('--save-every', type=int, default=500, help='steps between last.pt updates')
@@ -121,7 +122,7 @@ def main():
         if result.missing_keys or result.unexpected_keys:
             raise RuntimeError('checkpoint keys do not match the model')
 
-    dataset = MSRSHomographyDataset(args.data, split='train', augment=args.augment == 'photometric')
+    dataset = MSRSHomographyDataset(args.data, split='train', augment=None if args.augment == 'none' else args.augment)
     if args.pairs:
         dataset.names = args.pairs.read_text().split()
     print(f'{len(dataset)} training pairs, batch {args.batch_size}, lr {args.lr:.2e}, '
@@ -134,7 +135,7 @@ def main():
                 'n_pairs': len(dataset), 'image1_wh': list(dataset.crop),
                 'warps': {'sampler': 'sample_corner_warp', 'rho': dataset.rho, 'margin': MARGIN,
                           'min_corner_w': MIN_CORNER_W},
-                'augment': AUGMENT if dataset.augment else None,
+                'augment': {k: AUGMENT[k] for k in AUGMENT_MODES[dataset.augment]} if dataset.augment else None,
                 'environment': environment()}
     (args.out / 'run.json').write_text(json.dumps(run_info, indent=1) + '\n')
     log_path = args.out / 'log.csv'

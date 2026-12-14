@@ -14,8 +14,8 @@ usually are (docs/protocol.md). Train uses RHO_TRAIN, the stored warps RHO_EVAL,
 the same window positions. A warp that brings an RGB image corner close to the line H sends to
 infinity is drawn again: the corner error is measured at those corners.
 
-augment=True (training only) applies photometric changes to each image independently
-(photometric_augment); the warp and H_0to1 are not affected.
+augment='photometric' or 'tone' (training only) applies photometric changes to each image
+independently (photometric_augment, AUGMENT_MODES); the warp and H_0to1 are not affected.
 
 crop=None gives image1 as the full 640x480 canvas with black borders (H_0to1 then places the
 window back at its position), only for comparisons with published full-canvas numbers.
@@ -50,6 +50,12 @@ AUGMENT = {
     'gamma': (0.5, (0.7, 1.5)),       # exponent, drawn log-uniform
     'blur': (0.3, (0.5, 1.5)),        # Gaussian sigma in px
     'noise': (0.3, (0.0, 0.03)),      # Gaussian noise std
+}
+# Changes each mode applies; every mode draws the same random values, so 'tone' gets the same
+# contrast, brightness and gamma as 'photometric' for each sample, without blur and noise
+AUGMENT_MODES = {
+    'photometric': ('contrast', 'brightness', 'gamma', 'blur', 'noise'),
+    'tone': ('contrast', 'brightness', 'gamma'),
 }
 
 
@@ -110,14 +116,14 @@ def image_corner_w(H):
     return (corners @ np.asarray(H).T)[:, 2]
 
 
-def photometric_augment(img, rng):
+def photometric_augment(img, rng, ops=AUGMENT_MODES['photometric']):
     """Random contrast, brightness, gamma, blur and noise (AUGMENT) on a float32 image in [0, 1].
 
-    Draws all random values in a fixed order whatever is applied, so one image's draws do not
-    depend on which changes the previous one got.
+    Only the changes in ops can be applied. Draws all random values in a fixed order whatever is
+    applied, so one image's draws do not depend on which changes the previous one got or on ops.
     """
-    keys = ('contrast', 'brightness', 'gamma', 'blur', 'noise')
-    use = {k: rng.random() < AUGMENT[k][0] for k in keys}
+    keys = AUGMENT_MODES['photometric']
+    use = {k: rng.random() < AUGMENT[k][0] and k in ops for k in keys}
     val = {k: float(np.exp(rng.uniform(*np.log(AUGMENT[k][1])))) if k in ('gamma', 'brightness')
            else float(rng.uniform(*AUGMENT[k][1])) for k in keys}
     noise = rng.standard_normal(img.shape).astype(np.float32)
@@ -158,7 +164,7 @@ def find_pair_dir(raw, name):
 
 class MSRSHomographyDataset(Dataset):
     def __init__(self, root='data/msrs', split='train', warps=None, crop=CROP_WH, rho=RHO_TRAIN,
-                 augment=False):
+                 augment=None):
         """
         Args:
             root: folder with raw/, splits/ and the *_warps.json files.
@@ -168,11 +174,13 @@ class MSRSHomographyDataset(Dataset):
             crop: (w, h) of the window, or None for the full 640x480 canvas with black
                 borders. The stored warps must have been made for this window size.
             rho: max corner move of the training warps.
-            augment: photometric augmentation (photometric_augment); training only.
+            augment: None, or an AUGMENT_MODES name for photometric augmentation; training only.
         """
         if split not in SPLITS:
             raise ValueError(f'unknown split {split!r}')
         root = Path(root)
+        if augment is not None and augment not in AUGMENT_MODES:
+            raise ValueError(f'unknown augmentation {augment!r}')
         if augment and split != 'train':
             raise ValueError('augmentation is for the train split only')
         if augment and crop is None:
@@ -255,8 +263,9 @@ class MSRSHomographyDataset(Dataset):
         rgb, warped = rgb.astype(np.float32) / 255, warped.astype(np.float32) / 255
         if self.augment:
             self._random_rng()
-            rgb = photometric_augment(rgb, self._aug_rng)
-            warped = photometric_augment(warped, self._aug_rng)
+            ops = AUGMENT_MODES[self.augment]
+            rgb = photometric_augment(rgb, self._aug_rng, ops)
+            warped = photometric_augment(warped, self._aug_rng, ops)
         return {
             'image0': torch.from_numpy(rgb)[None],     # (1, 480, 640)
             'image1': torch.from_numpy(warped)[None],  # (1, h, w) of the window
