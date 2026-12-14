@@ -10,6 +10,8 @@ eloftr_r3_val_4corner,eloftr,step_03294.pt,val,4corner,384x256,"usac_accurate 2p
 eloftr_r3_val_4corner_ransac3,eloftr,step_03294.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,8.31,23.89,44.91,9.55,57.32,625.6,e1d103f,"fine-tuned run r3, checkpoint chosen on val (step 3294); earlier settings"
 eloftr_r4_val_4corner,eloftr,step_05490.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,2.70,12.66,31.31,14.59,41.52,830.2,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490)"
 eloftr_r4_val_4corner_ransac3,eloftr,step_05490.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.87,5.83,21.08,19.39,32.81,540.7,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490); earlier settings"
+eloftr_r5_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,26.21,48.55,67.68,4.10,74.23,855.3,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928)"
+eloftr_r5_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,11.83,29.45,50.73,7.96,61.45,584.8,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928); earlier settings"
 identity_val,identity,,val,centred,320x224,,344,0.00,0.00,0.00,217.73,,0.0,79c7562,
 identity_val_4corner,identity,,val,4corner,384x256,,1032,0.00,0.00,0.00,189.16,0.00,0.0,8236eef,
 sift_val,sift,,val,centred,320x224,ransac 3px,344,0.00,0.00,0.00,417.62,,51.4,79c7562,
