@@ -129,6 +129,8 @@ r5 passes the same checks and scores above r3, at 14 of its 15 checkpoints (best
 
 r5 minus r3 with the same seed, on the same 1,032 cases (paired bootstrap over pairs): seed 1 +6.60 (95% CI +4.8 to +8.4), seed 2 +0.79 (−1.2 to +2.8), seed 3 +6.81 (+5.3 to +8.4); mean +4.73, std 3.42. r5 is above r3 at 14, 10 and 13 of the 15 checkpoints; averaged over seeds, at 12 of 15, and at the last step, where nothing is chosen, 42.5 against 37.4. Tone augmentation helps on average, with a gain that depends on the seed: with seed 2 there is none. r5's results also vary more between seeds (std 2.35 against 1.07).
 
+**MINIMA-ELoFTR** (zero-shot; the same architecture as official ELoFTR, with the weights `minima_eloftr.ckpt` released by MINIMA, trained on RGB images paired with generated images of other modalities; converted with `scripts/convert_checkpoint.py`, no missing or unexpected keys). Val, fixed settings: AUC@10 0.11 against 0.07 for official ELoFTR (AUC@20 4.53 against 1.62; median corner error 41.3 against 133.4 px; window AUC@10 6.27 against 2.55); with plain RANSAC 3 px and threshold 0.2, 0.10. On the full canvas (`--full-canvas`, val, not saved as a run) it gets AUC@10 3.47 against 0.97 and a median corner error of 16.4 against 31.0 px, so the weights work as expected; the window task is much harder for zero-shot models.
+
 ```
 python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt weights/r3/step_03294.pt --per-warp results/eloftr_official_val_4corner/per_warp.csv results/eloftr_r2_val_4corner/per_warp.csv results/eloftr_r3_val_4corner/per_warp.csv
 ```
