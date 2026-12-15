@@ -148,6 +148,37 @@ Official ELoFTR does not use the outline: it finds no matches on the gray image 
 python scripts/check_border_shortcut.py --ckpt weights/eloftr_outdoor.ckpt weights/r1/step_04758.pt
 ```
 
+## Test
+
+Fixed before any model is run on a test split. Nothing here changes after test numbers are seen; anything run on test beyond this list is reported too, and marked as added afterwards.
+
+**Block test** (370 pairs × 5 warps = 1,850 cases, `data/msrs/test_warps.json`). This is the main table. Every row uses the fixed settings (coarse threshold 0.05, `USAC_ACCURATE` 2 px) and gets a second row with plain RANSAC 3 px and threshold 0.2.
+
+| Row | Weights | Checkpoint |
+|---|---|---|
+| Identity | Ĥ = I | — |
+| SIFT | — | — |
+| ELoFTR, official | `eloftr_outdoor.ckpt` | — |
+| MINIMA-ELoFTR | `minima_eloftr` (MINIMA release) | — |
+| XoFTR | official 640-px weights | — |
+| r3, seeds 1–3 | fine-tuned, no augmentation | val-best: steps 3294, 1830, 2196 |
+| r5, seeds 1–3 | fine-tuned, tone augmentation | val-best: steps 2928, 3294, 2196 |
+
+- **Headline:** r5's AUC@10 on the block test, mean ± std over the 3 seeds, with each seed's own value and 95% CI. r5 is the final setup, chosen on val (see Seeds); the three checkpoints are the ones above and are not re-chosen.
+- **Columns:** AUC@3/5/10/20, success@3/5/10, median corner error, window AUC@10, day / night AUC@10, mean matches.
+- **Comparisons:** paired bootstrap over pairs on the same 1,850 cases. r5 vs r3 seed by seed, and each r5 seed vs each zero-shot baseline.
+- **Zero-shot rows** use the methods' released weights and the same estimator settings as every other row; nothing is tuned for them.
+
+**official_test** (361 pairs × 5 warps = 1,805 cases, `data/msrs/official_test_warps.json`). Zero-shot rows only (identity, SIFT, official ELoFTR, MINIMA-ELoFTR, XoFTR), for comparison with work that reports on MSRS's own test set. No fine-tuned model is run on it (see Splits). These are window warps; numbers published on full-canvas warps are not directly comparable.
+
+**Timing.** Measured separately from the accuracy runs, on the RTX 3060 laptop GPU, plugged in, with the power mode recorded:
+- Inputs are as in evaluation (image A 640×480, image B 384×256), batch 1, preloaded on the GPU.
+- 50 warm-up passes, then timed passes with CUDA events and `torch.cuda.synchronize()`.
+- ELoFTR variants run with RepVGG fused; the precision is stated.
+- Reported: matcher time and end-to-end time (with `USAC_ACCURATE`), median ms per pair.
+- SIFT runs on the CPU and is labelled so.
+- The fine-tuned models have the same architecture as official ELoFTR, so their matcher time is the same; their end-to-end time is measured, since it depends on the number of matches.
+
 ## Results
 
 Every reported number comes from a run folder `results/<run>/`: the evaluation's `summary.json` (all metrics, day/night, CIs, settings, git commit, device) and `per_warp.csv`, written with `--out results/<run>`; for a fine-tuned checkpoint also the training run's `run.json`. `scripts/collect_results.py` builds `results/runs.csv` from them, one row per run with the headline numbers (AUC in %, median corner error in px). It is not edited by hand.
