@@ -118,7 +118,16 @@ Results on val (AUC@10; r3 = the third fine-tuning run, val-best step 3294; r4 =
 
 r4 passes the same checks but scores far lower than r3, at every one of its 15 checkpoints (best 12.66, at the last step; 95% CI 11.1–14.2; day / night 15.94 / 9.79; median corner error 14.59 px; window AUC@10 41.52 against 70.56; with plain RANSAC 3 px and threshold 0.2, 5.83). It finds about as many matches (830 against 880 for r3) but places them less precisely: AUC@3 0.54 against 8.06. In training its fine-level loss stayed about 4 times r3's from the first few hundred steps, its coarse loss about 1.8 times. The likely cause is blur and noise, which remove the detail the fine stage relies on; r5 tests this by dropping them and keeping r4's other changes (see Fine-tuning).
 
-r5 passes the same checks and scores above r3, at 14 of its 15 checkpoints (best 48.55, at step 2928; 95% CI 46.2–51.0; AUC@3 11.62 against 8.06; day / night 53.16 / 44.48; median corner error 4.10 px; window AUC@10 74.23; with plain RANSAC 3 px and threshold 0.2, 29.45). Its fine-level training loss ends where r3's does (0.060 against 0.058; r4 0.231), so blur and noise caused r4's drop. On the same 1,032 val cases, r5 minus r3 is +6.60 AUC@10 (95% CI +4.8 to +8.4, bootstrap over pairs); r5 is better on 55% of cases and worse on 32%. The largest gain is at night (+6.9). These are single runs (seed 1); the interval covers the val cases, not training randomness.
+r5 passes the same checks and scores above r3, at 14 of its 15 checkpoints (best 48.55, at step 2928; 95% CI 46.2–51.0; AUC@3 11.62 against 8.06; day / night 53.16 / 44.48; median corner error 4.10 px; window AUC@10 74.23; with plain RANSAC 3 px and threshold 0.2, 29.45). Its fine-level training loss ends where r3's does (0.060 against 0.058; r4 0.231), so blur and noise caused r4's drop. On the same 1,032 val cases, r5 minus r3 is +6.60 AUC@10 (95% CI +4.8 to +8.4, bootstrap over pairs); r5 is better on 55% of cases and worse on 32%. The largest gain is at night (+6.9). This interval covers the val cases, not training randomness; the seed runs below cover that.
+
+**Seeds.** r3 and r5 were trained again with seeds 2 and 3 (`colab/train_seeds.ipynb`; the seed sets the pair order, the training warps and the augmentation draws), each with its own val-best checkpoint. All four pass the shortcut checks (gray, noise and another scene's window: 0.00). Val, mean ± std over seeds 1–3:
+
+| | AUC@3 | AUC@10 | AUC@20 | median | window AUC@10 | day / night AUC@10 | RANSAC 3 px, thr 0.2 |
+|---|---|---|---|---|---|---|---|
+| r3 (41.95, 43.70, 41.76) | 8.39 ± 0.37 | 42.47 ± 1.07 | 62.74 ± 1.12 | 5.01 px | 70.62 ± 0.65 | 48.16 / 37.44 | 23.69 ± 1.70 |
+| r5 (48.55, 44.50, 48.57) | 10.63 ± 1.15 | 47.21 ± 2.35 | 66.80 ± 2.09 | 4.32 px | 73.78 ± 1.34 | 52.28 / 42.72 | 27.16 ± 4.92 |
+
+r5 minus r3 with the same seed, on the same 1,032 cases (paired bootstrap over pairs): seed 1 +6.60 (95% CI +4.8 to +8.4), seed 2 +0.79 (−1.2 to +2.8), seed 3 +6.81 (+5.3 to +8.4); mean +4.73, std 3.42. r5 is above r3 at 14, 10 and 13 of the 15 checkpoints; averaged over seeds, at 12 of 15, and at the last step, where nothing is chosen, 42.5 against 37.4. Tone augmentation helps on average, with a gain that depends on the seed: with seed 2 there is none. r5's results also vary more between seeds (std 2.35 against 1.07).
 
 ```
 python scripts/check_shortcuts.py --ckpt weights/eloftr_outdoor.ckpt weights/r3/step_03294.pt --per-warp results/eloftr_official_val_4corner/per_warp.csv results/eloftr_r2_val_4corner/per_warp.csv results/eloftr_r3_val_4corner/per_warp.csv
@@ -168,7 +177,7 @@ Settings for every fine-tuning run (`scripts/train_homography.py`). Anything cha
 | Checkpoints | weights every 366 steps (2 epochs) plus the final step (`step_XXXXX.pt`) | the checkpoint is chosen on val |
 | Checkpoint choice | highest AUC@10 px on block val (344 pairs, 3 warps each), same matcher and RANSAC settings as the test (`scripts/select_checkpoint.py`); ties go to the earlier step | the test split is used once, for the chosen checkpoint |
 
-Runs: r1 (first protocol, full canvas), r2 (second protocol, centred window), r3 (this protocol), r4 (r3 + photometric augmentation, `colab/train_r4.ipynb`, adds `--augment photometric`), r5 (r4 without blur and noise, `colab/train_r5.ipynb`, `--augment tone`). Same settings otherwise. Command for r3 (Colab, `colab/train_r3.ipynb`, writes to the Drive folder `runs/r3`):
+Runs: r1 (first protocol, full canvas), r2 (second protocol, centred window), r3 (this protocol), r4 (r3 + photometric augmentation, `colab/train_r4.ipynb`, adds `--augment photometric`), r5 (r4 without blur and noise, `colab/train_r5.ipynb`, `--augment tone`), and r3 and r5 again with seeds 2 and 3 (`colab/train_seeds.ipynb`, `--seed 2` / `--seed 3`; runs `r3_seed2`, `r3_seed3`, `r5_seed2`, `r5_seed3`). Same settings otherwise. Command for r3 (Colab, `colab/train_r3.ipynb`, writes to the Drive folder `runs/r3`):
 
 ```
 python scripts/train_homography.py --ckpt eloftr_outdoor_state.pt --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366 --out runs/r3
