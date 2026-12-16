@@ -1,4 +1,8 @@
 run,method,checkpoint,split,protocol,image1,inference,n_cases,auc5,auc10,auc20,median_error,window_auc10,mean_matches,git_commit,note
+eloftr_official_official_test_4corner,eloftr,eloftr_outdoor.ckpt,official_test,4corner,384x256,"usac_accurate 2px, thr 0.05",1805,0.03,0.09,1.56,113.30,2.30,409.4,e1e18fd,
+eloftr_official_official_test_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,official_test,4corner,384x256,"ransac 3px, thr 0.2",1805,0.00,0.09,1.52,122.58,2.32,133.5,e1e18fd,earlier settings
+eloftr_official_test_4corner,eloftr,eloftr_outdoor.ckpt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,0.00,0.08,0.96,116.07,1.31,393.0,e1e18fd,
+eloftr_official_test_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,0.00,0.03,0.81,129.41,1.27,125.6,e1e18fd,earlier settings
 eloftr_official_val,eloftr,eloftr_outdoor.ckpt,val,centred,320x224,"ransac 3px, thr 0.2",344,0.00,0.15,1.28,224.99,,95.5,79c7562,
 eloftr_official_val_4corner,eloftr,eloftr_outdoor.ckpt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.00,0.07,1.62,133.35,2.55,397.3,8236eef,
 eloftr_official_val_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.00,0.06,1.43,146.19,2.11,127.0,8236eef,
@@ -6,24 +10,46 @@ eloftr_official_val_full,eloftr,eloftr_outdoor.ckpt,val,full-canvas,full,"ransac
 eloftr_r2_val,eloftr,step_02928.pt,val,centred,320x224,"ransac 3px, thr 0.2",344,27.07,42.95,61.12,5.19,,594.8,d162e56,"fine-tuned run r2 (border-free window), val-best of 15 checkpoints; inflated by the window-position shortcut, 1.67 under the 4corner protocol"
 eloftr_r2_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.57,1.67,5.13,65.73,5.49,750.5,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
 eloftr_r2_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.32,1.20,3.62,76.08,4.38,393.8,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
+eloftr_r3_seed2_test_4corner,eloftr,step_01830.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,23.37,47.91,68.46,4.32,77.00,845.0,e1e18fd,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830)"
+eloftr_r3_seed2_test_4corner_ransac3,eloftr,step_01830.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,8.20,24.32,46.05,9.22,60.45,566.2,e1e18fd,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830); earlier settings"
 eloftr_r3_seed2_val_4corner,eloftr,step_01830.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,21.96,43.70,63.97,4.75,71.30,803.3,761f397,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830)"
 eloftr_r3_seed2_val_4corner_ransac3,eloftr,step_01830.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,7.42,21.90,41.94,10.79,53.94,514.9,761f397,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830); earlier settings"
+eloftr_r3_seed3_test_4corner,eloftr,step_02196.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,20.04,43.59,64.24,4.81,74.20,847.5,e1e18fd,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196)"
+eloftr_r3_seed3_test_4corner_ransac3,eloftr,step_02196.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,8.81,25.93,47.63,8.62,61.57,575.7,e1e18fd,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
 eloftr_r3_seed3_val_4corner,eloftr,step_02196.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,20.41,41.76,61.78,5.16,70.00,811.9,761f397,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196)"
 eloftr_r3_seed3_val_4corner_ransac3,eloftr,step_02196.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,9.11,25.27,45.64,9.12,57.41,530.7,761f397,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
+eloftr_r3_test_4corner,eloftr,step_03294.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,20.82,44.88,65.57,4.82,75.69,917.3,e1e18fd,"fine-tuned run r3, checkpoint chosen on val (step 3294)"
+eloftr_r3_test_4corner_ransac3,eloftr,step_03294.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,8.10,25.58,48.32,8.65,63.17,677.7,e1e18fd,"fine-tuned run r3, checkpoint chosen on val (step 3294); earlier settings"
 eloftr_r3_val_4corner,eloftr,step_03294.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,19.95,41.95,62.47,5.12,70.56,879.8,e1d103f,"fine-tuned run r3, checkpoint chosen on val (step 3294)"
 eloftr_r3_val_4corner_ransac3,eloftr,step_03294.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,8.31,23.89,44.91,9.55,57.32,625.6,e1d103f,"fine-tuned run r3, checkpoint chosen on val (step 3294); earlier settings"
 eloftr_r4_val_4corner,eloftr,step_05490.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,2.70,12.66,31.31,14.59,41.52,830.2,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490)"
 eloftr_r4_val_4corner_ransac3,eloftr,step_05490.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.87,5.83,21.08,19.39,32.81,540.7,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490); earlier settings"
+eloftr_r5_seed2_test_4corner,eloftr,step_03294.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,26.01,50.72,70.52,4.01,79.67,916.6,e1e18fd,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294)"
+eloftr_r5_seed2_test_4corner_ransac3,eloftr,step_03294.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,7.95,25.96,49.24,8.25,64.43,689.7,e1e18fd,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294); earlier settings"
 eloftr_r5_seed2_val_4corner,eloftr,step_03294.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,22.50,44.50,64.41,4.69,72.27,884.0,761f397,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294)"
 eloftr_r5_seed2_val_4corner_ransac3,eloftr,step_03294.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,7.18,21.51,42.64,10.37,56.50,639.7,761f397,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294); earlier settings"
+eloftr_r5_seed3_test_4corner,eloftr,step_02196.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,27.48,53.39,72.59,3.73,80.64,846.6,e1e18fd,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196)"
+eloftr_r5_seed3_test_4corner_ransac3,eloftr,step_02196.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,12.77,33.24,55.67,6.73,68.17,568.4,e1e18fd,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
 eloftr_r5_seed3_val_4corner,eloftr,step_02196.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,25.51,48.57,68.30,4.15,74.83,807.4,761f397,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196)"
 eloftr_r5_seed3_val_4corner_ransac3,eloftr,step_02196.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,12.75,30.51,50.46,7.62,61.24,519.3,761f397,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
+eloftr_r5_test_4corner,eloftr,step_02928.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,27.71,52.60,71.64,3.80,79.78,895.0,e1e18fd,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928)"
+eloftr_r5_test_4corner_ransac3,eloftr,step_02928.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,12.01,31.18,53.54,7.28,66.90,638.4,e1e18fd,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928); earlier settings"
 eloftr_r5_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,26.21,48.55,67.68,4.10,74.23,855.3,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928)"
 eloftr_r5_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,11.83,29.45,50.73,7.96,61.45,584.8,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928); earlier settings"
+identity_official_test_4corner,identity,,official_test,4corner,384x256,,1805,0.00,0.00,0.00,193.28,0.00,0.0,e1e18fd,
+identity_test_4corner,identity,,test,4corner,384x256,,1850,0.00,0.00,0.00,193.95,0.00,0.0,e1e18fd,
 identity_val,identity,,val,centred,320x224,,344,0.00,0.00,0.00,217.73,,0.0,79c7562,
 identity_val_4corner,identity,,val,4corner,384x256,,1032,0.00,0.00,0.00,189.16,0.00,0.0,8236eef,
+minima_eloftr_official_test_4corner,eloftr,minima_eloftr_state.pt,official_test,4corner,384x256,"usac_accurate 2px, thr 0.05",1805,0.00,0.13,4.09,39.89,6.41,494.7,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
+minima_eloftr_official_test_4corner_ransac3,eloftr,minima_eloftr_state.pt,official_test,4corner,384x256,"ransac 3px, thr 0.2",1805,0.00,0.09,2.68,49.66,4.25,221.3,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
+minima_eloftr_test_4corner,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,0.03,0.16,3.78,38.67,5.36,497.5,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
+minima_eloftr_test_4corner_ransac3,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,0.00,0.11,2.42,47.53,3.68,227.1,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
 minima_eloftr_val_4corner,eloftr,minima_eloftr_state.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.00,0.11,4.53,41.32,6.27,469.8,f4d3810,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
 minima_eloftr_val_4corner_ransac3,eloftr,minima_eloftr_state.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.00,0.10,2.90,53.39,4.07,205.0,f4d3810,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
+sift_official_test_4corner,sift,,official_test,4corner,384x256,usac_accurate 2px,1805,0.00,0.00,0.00,433.22,0.00,51.9,e1e18fd,
+sift_official_test_4corner_ransac3,sift,,official_test,4corner,384x256,ransac 3px,1805,0.00,0.00,0.00,431.80,0.00,51.9,e1e18fd,earlier settings
+sift_test_4corner,sift,,test,4corner,384x256,usac_accurate 2px,1850,0.00,0.00,0.00,434.23,0.00,63.1,e1e18fd,
+sift_test_4corner_ransac3,sift,,test,4corner,384x256,ransac 3px,1850,0.00,0.00,0.00,435.17,0.00,63.1,e1e18fd,earlier settings
 sift_val,sift,,val,centred,320x224,ransac 3px,344,0.00,0.00,0.00,417.62,,51.4,79c7562,
 sift_val_4corner,sift,,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.00,0.00,433.11,0.00,49.8,8236eef,
 sift_val_4corner_ransac3,sift,,val,4corner,384x256,ransac 3px,1032,0.00,0.00,0.00,433.15,0.00,49.8,8236eef,

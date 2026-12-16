@@ -1,0 +1,230 @@
+{
+ "method": "identity",
+ "ckpt": null,
+ "split": "test",
+ "note": "",
+ "git_commit": "e1e18fd",
+ "device": "cpu",
+ "n_pairs": 370,
+ "n_warps": 5,
+ "limit": null,
+ "image1_wh": [
+  384,
+  256
+ ],
+ "image1": "border-free window at a random position",
+ "warps": {
+  "seed": 0,
+  "n_warps": 5,
+  "rho": 48,
+  "margin": 66,
+  "min_corner_w": 0.2,
+  "crop_wh": [
+   384,
+   256
+  ]
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999,
+  "rng_seed": 0
+ },
+ "coarse_thr": null,
+ "corners": [
+  [
+   0.0,
+   0.0
+  ],
+  [
+   639.0,
+   0.0
+  ],
+  [
+   0.0,
+   479.0
+  ],
+  [
+   639.0,
+   479.0
+  ]
+ ],
+ "n_boot": 10000,
+ "bootstrap_seed": 0,
+ "ms_match_median": 0.0,
+ "note_ms": "matcher only, one pass per case, not the timing protocol",
+ "seconds_total": 19.487086900044233,
+ "deterministic_cuda": false,
+ "note_null": "null = infinite or undefined (e.g. median error when most cases fail)",
+ "metrics": {
+  "all": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.0,
+   "auc20": 0.0,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0,
+   "median_error": 193.94542551851436,
+   "n_estimated": 1850,
+   "mean_error_estimated": 202.27335849391693,
+   "n": 1850,
+   "mean_matches": 0.0,
+   "mean_inlier_ratio": null,
+   "n_pairs": 370,
+   "window": {
+    "auc3": 0.0,
+    "auc5": 0.0,
+    "auc10": 0.0,
+    "auc20": 0.0,
+    "success3": 0.0,
+    "success5": 0.0,
+    "success10": 0.0,
+    "median_error": 175.6476221852836
+   },
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.0
+    ],
+    "auc20": [
+     0.0,
+     0.0
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "day": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.0,
+   "auc20": 0.0,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0,
+   "median_error": 195.60499505699067,
+   "n_estimated": 920,
+   "mean_error_estimated": 204.04283325536773,
+   "n": 920,
+   "mean_matches": 0.0,
+   "mean_inlier_ratio": null,
+   "n_pairs": 184,
+   "window": {
+    "auc3": 0.0,
+    "auc5": 0.0,
+    "auc10": 0.0,
+    "auc20": 0.0,
+    "success3": 0.0,
+    "success5": 0.0,
+    "success10": 0.0,
+    "median_error": 176.90974265000494
+   },
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.0
+    ],
+    "auc20": [
+     0.0,
+     0.0
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "night": {
+   "auc3": 0.0,
+   "auc5": 0.0,
+   "auc10": 0.0,
+   "auc20": 0.0,
+   "success3": 0.0,
+   "success5": 0.0,
+   "success10": 0.0,
+   "median_error": 191.2341104035147,
+   "n_estimated": 930,
+   "mean_error_estimated": 200.52291034280432,
+   "n": 930,
+   "mean_matches": 0.0,
+   "mean_inlier_ratio": null,
+   "n_pairs": 186,
+   "window": {
+    "auc3": 0.0,
+    "auc5": 0.0,
+    "auc10": 0.0,
+    "auc20": 0.0,
+    "success3": 0.0,
+    "success5": 0.0,
+    "success10": 0.0,
+    "median_error": 173.32622463717098
+   },
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0
+    ],
+    "auc10": [
+     0.0,
+     0.0
+    ],
+    "auc20": [
+     0.0,
+     0.0
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.0
+    ],
+    "success10": [
+     0.0,
+     0.0
+    ]
+   }
+  }
+ }
+}
