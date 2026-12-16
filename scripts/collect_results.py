@@ -32,6 +32,8 @@ def inference(doc):
     text = f'{method} {r["ransacReprojThreshold"]:g}px'
     if doc['method'] == 'eloftr':
         text += f', thr {doc.get("coarse_thr", 0.2):g}'  # first protocol: upstream's 0.2
+    elif doc['method'] == 'xoftr':
+        text += f', thr {doc["coarse_thr"]:g}'
     return text
 
 

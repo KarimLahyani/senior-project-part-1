@@ -11,7 +11,8 @@ breakdown and bootstrap 95% CIs over pairs.
   python scripts/eval_homography.py --compare dump/eval/a/per_warp.csv dump/eval/b/per_warp.csv
 
 Methods: identity (H = I, no matching), sift (CPU), eloftr (official .ckpt or a state_dict
-.pt from scripts/convert_checkpoint.py or scripts/train_homography.py). A new method only
+.pt from scripts/convert_checkpoint.py or scripts/train_homography.py), xoftr (XoFTR's
+released .ckpt; code from a clone of github.com/OnderT/XoFTR, --xoftr-code). A new method only
 needs a matcher: a callable (img0, img1) -> (pts0, pts1) on uint8 grayscale images,
 registered in MATCHERS.
 """
@@ -252,11 +253,71 @@ def eloftr_matcher(ckpt, coarse_thr=COARSE_THR):
     return match
 
 
+def import_xoftr(code_dir):
+    """XoFTR's model package and default config, loaded from its own clone.
+
+    XoFTR's code lives in a top-level package called src, like ours, so a plain import would
+    pick one or the other. Its model package (src/xoftr) only uses relative imports and its
+    config (src/config/default.py) only needs yacs, so both are loaded from their files under
+    new names and our src stays untouched.
+    """
+    import importlib.util
+    code_dir = Path(code_dir)
+    pkg_dir = code_dir / 'src' / 'xoftr'
+    if not pkg_dir.is_dir():
+        raise FileNotFoundError(f'no XoFTR code at {code_dir} (clone github.com/OnderT/XoFTR there '
+                                'or pass --xoftr-code)')
+    modules = {}
+    for name, path, search in [('xoftr_model', pkg_dir / '__init__.py', [str(pkg_dir)]),
+                               ('xoftr_default_config', code_dir / 'src' / 'config' / 'default.py', None)]:
+        spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=search)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        modules[name] = module
+    return modules['xoftr_model'].XoFTR, modules['xoftr_default_config'].get_cfg_defaults
+
+
+def xoftr_matcher(ckpt, code_dir):
+    """XoFTR with its own inference defaults (coarse threshold 0.3, fine threshold 0.1, not
+    denser), FP32, deterministic CUDA kernels as for ELoFTR."""
+    import torch
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
+    XoFTR, get_cfg_defaults = import_xoftr(code_dir)
+
+    def lower(cfg):  # as XoFTR's lower_config
+        return {k.lower(): lower(v) for k, v in cfg.items()} if isinstance(cfg, dict) else cfg
+    cfg = lower(get_cfg_defaults(inference=True))['xoftr']
+    matcher = XoFTR(config=cfg)
+    from scripts.match_pairs import load_checkpoint  # refuses anything but tensors and containers
+    matcher.load_state_dict(load_checkpoint(ckpt)['state_dict'], strict=True)
+    matcher = matcher.eval().cuda()
+
+    @torch.no_grad()
+    def match(img0, img1):
+        for img in (img0, img1):
+            if img.shape[0] % 8 or img.shape[1] % 8:
+                raise ValueError(f'XoFTR needs image sides divisible by 8, got {img.shape}')
+        data = {'image0': torch.from_numpy(img0)[None, None].float().cuda() / 255,
+                'image1': torch.from_numpy(img1)[None, None].float().cuda() / 255}
+        matcher(data)
+        return (data['mkpts0_f'].cpu().numpy().astype(np.float64),
+                data['mkpts1_f'].cpu().numpy().astype(np.float64))
+    code_commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=code_dir,
+                                 capture_output=True, text=True).stdout.strip() or None
+    match.settings = {'coarse_thr': cfg['match_coarse']['thr'], 'fine_thr': cfg['fine']['thr'],
+                      'denser': cfg['fine']['denser'], 'code_commit': code_commit}
+    return match
+
+
 MATCHERS = {
     'identity': None,
     'sift': lambda args: sift_matcher(),
     'eloftr': lambda args: eloftr_matcher(args.ckpt, args.coarse_thr),
+    'xoftr': lambda args: xoftr_matcher(args.ckpt, args.xoftr_code),
 }
+GPU_METHODS = ('eloftr', 'xoftr')
 
 
 # ---------------------------------------------------------------- evaluation
@@ -343,7 +404,7 @@ def provenance(method):
     if commit and git('status', '--porcelain', '--untracked-files=no'):
         commit += '+dirty'
     device = 'cpu'
-    if method == 'eloftr':
+    if method in GPU_METHODS:
         import torch
         device = torch.cuda.get_device_name() if torch.cuda.is_available() else 'cpu'
     return {'git_commit': commit, 'device': device}
@@ -389,6 +450,8 @@ def main():
     parser.add_argument('--estimator', choices=sorted(ESTIMATORS), default='usac_accurate')
     parser.add_argument('--reproj', type=float, default=2.0, help='RANSAC threshold in px')
     parser.add_argument('--coarse-thr', type=float, default=COARSE_THR, help='ELoFTR coarse match threshold')
+    parser.add_argument('--xoftr-code', type=Path, default=Path(__file__).resolve().parents[2] / 'XoFTR',
+                        help='clone of github.com/OnderT/XoFTR (default: next to this repo)')
     parser.add_argument('--full-canvas', action='store_true',
                         help='full 640x480 canvas with black borders, the window placed at its '
                              'position (only for comparing zero-shot methods with published numbers)')
@@ -407,8 +470,10 @@ def main():
         return
     if args.method is None:
         parser.error('--method is required')
-    if args.method == 'eloftr' and not args.ckpt:
-        parser.error('--ckpt is required for eloftr')
+    if args.method in GPU_METHODS and not args.ckpt:
+        parser.error(f'--ckpt is required for {args.method}')
+    if args.method == 'xoftr' and args.coarse_thr != COARSE_THR:
+        parser.error('--coarse-thr is for eloftr; xoftr always uses its own defaults')
 
     from src.datasets.msrs_homography import MSRSHomographyDataset
     dataset = MSRSHomographyDataset(args.data, split=args.split,
@@ -439,11 +504,13 @@ def main():
         'image1': 'full canvas, black borders' if dataset.crop is None else 'border-free window at a random position',
         'warps': {k: warps_doc.get(k) for k in ('seed', 'n_warps', 'rho', 'margin', 'min_corner_w', 'crop_wh')},
         'ransac': {**ransac, 'method': args.estimator, 'rng_seed': 0},
-        'coarse_thr': args.coarse_thr if args.method == 'eloftr' else None,
+        'coarse_thr': (args.coarse_thr if args.method == 'eloftr'
+                       else match.settings['coarse_thr'] if args.method == 'xoftr' else None),
+        **({'xoftr': match.settings} if args.method == 'xoftr' else {}),
         'corners': CORNERS.tolist(), 'n_boot': args.n_boot, 'bootstrap_seed': args.seed,
         'ms_match_median': float(np.median(ms)),
         'note_ms': 'matcher only, one pass per case, not the timing protocol',
-        'seconds_total': elapsed, 'deterministic_cuda': args.method == 'eloftr',
+        'seconds_total': elapsed, 'deterministic_cuda': args.method in GPU_METHODS,
         'note_null': 'null = infinite or undefined (e.g. median error when most cases fail)',
         'metrics': summary,
     }

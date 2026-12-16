@@ -35,6 +35,15 @@ Writes 5 match images and `summary.json` to `dump/match_pairs/`. This is a setup
 ## Checkpoint safety
 `weights_only=True` rejects the official checkpoint because it contains a reference to Lightning's `ModelCheckpoint` class. `match_pairs.py` uses a short allowlist instead and refuses any other object. PyTorch 2.0.0 is also affected by CVE-2025-32434, so `weights_only=True` does not make untrusted checkpoints safe. Use this environment only for the official checkpoint. Use a separate one with PyTorch 2.6 or newer for any other checkpoint.
 
+## XoFTR (zero-shot baseline)
+- Code: clone github.com/OnderT/XoFTR next to this repo (`../XoFTR`, or pass `--xoftr-code`); used at commit `e0fbea4`. Nothing to install beyond this environment (einops 0.3.0, kornia 0.4.1, yacs, loguru are already in it).
+- Weights: `weights/xoftr/weights_xoftr_640.ckpt` from the "Pretrained models weights" Drive folder in XoFTR's README, 44,486,099 bytes, SHA-256 `6e7f24e553f76746ef49061bf44c7d11252e56057470d1421bcd4e6506af3a67`. It loads through the same allowlist as the official ELoFTR checkpoint (tensors and containers only), with no missing or unexpected keys.
+- XoFTR's code also lives in a top-level package called `src`. `eval_homography.py` loads only its model package and its default config, from their files and under other names, so our `src` is not shadowed.
+
+```powershell
+.venv\Scripts\python.exe scripts\eval_homography.py --method xoftr --ckpt weights\xoftr\weights_xoftr_640.ckpt --split val --limit 20 --n-boot 0
+```
+
 ## Training
 `scripts/train_homography.py` is a plain PyTorch loop (no Lightning) that fine-tunes on MSRS with homography supervision, in FP32, saving the unfused model. Convert the official checkpoint once:
 
