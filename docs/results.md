@@ -1,0 +1,65 @@
+# Test results
+
+Run once, following the test plan in `docs/protocol.md` (section Test). Nothing was re-chosen afterwards. Every row uses the fixed settings (coarse threshold 0.05, `USAC_ACCURATE` 2 px), which were set before any test run and not tuned per model. r3 is fine-tuned without augmentation, r5 with tone augmentation (the final setup). Each was trained with 3 seeds and evaluated at its val-best checkpoint. r3/r5 cells are mean ± std over the 3 seeds (sample std, n = 3). Each seed's number is computed over all cases, then averaged. Run folders: `results/<row>_test_4corner[_ransac3]`.
+
+## Block test
+
+370 pairs × 5 warps = 1,850 cases.
+
+**Table 1. Main results.** AUC and success in %, median corner error in px (a failure counts as ∞).
+
+| | AUC@3 | AUC@5 | AUC@10 | AUC@20 | success@10 | median (px) |
+|---|---:|---:|---:|---:|---:|---:|
+| Identity | 0.00 | 0.00 | 0.00 | 0.00 | 0.0 | 194.0 |
+| SIFT | 0.00 | 0.00 | 0.00 | 0.00 | 0.0 | 434.2 |
+| Official ELoFTR | 0.00 | 0.00 | 0.08 | 0.96 | 0.4 | 116.1 |
+| MINIMA-ELoFTR | 0.00 | 0.03 | 0.16 | 3.78 | 0.8 | 38.7 |
+| XoFTR | 0.00 | 0.00 | 0.26 | 7.79 | 2.2 | 33.3 |
+| r3 | 7.98 ± 0.83 | 21.41 ± 1.74 | 45.46 ± 2.22 | 66.09 ± 2.16 | 79.2 ± 2.5 | 4.65 ± 0.28 |
+| r5 | **10.91 ± 0.59** | **27.07 ± 0.92** | **52.24 ± 1.37** | **71.58 ± 1.04** | **85.0 ± 0.8** | **3.85 ± 0.14** |
+
+The XoFTR row was run on an RTX 4060 laptop GPU, every other row on the RTX 3060 (`device` in `summary.json`). These are accuracy numbers only; timing is measured separately.
+
+**Table 2. AUC@10 per seed.** 95% CIs are a bootstrap over pairs: they cover the test cases for one trained model, not training randomness. The gap between seeds covers training randomness. r5 − r3 is a paired bootstrap on the same 1,850 cases.
+
+| Seed | r3 [95% CI] | r5 [95% CI] | r5 − r3 [95% CI] |
+|---|---:|---:|---:|
+| 1 | 44.88 [43.0, 46.8] | 52.60 [50.8, 54.4] | +7.72 [+6.48, +9.00] |
+| 2 | 47.91 [46.0, 49.8] | 50.72 [49.0, 52.5] | +2.81 [+1.28, +4.34] |
+| 3 | 43.59 [41.5, 45.7] | 53.39 [51.7, 55.2] | +9.80 [+8.54, +11.10] |
+| mean ± std | 45.46 ± 2.22 | 52.24 ± 1.37 | +6.78 ± 3.59 |
+
+**Table 3. Breakdown and second estimator.** AUC@10 in %. Night − day is in AUC points. "RANSAC 3 px" is plain RANSAC 3 px with coarse threshold 0.2, the earlier settings, reported as planned. Matches are the mean number of matches per case before RANSAC.
+
+| | day | night | night − day | window AUC@10 | success@3 | success@5 | RANSAC 3 px | matches |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Identity | 0.00 | 0.00 | 0.0 | 0.00 | 0.0 | 0.0 | — | 0 |
+| SIFT | 0.00 | 0.00 | 0.0 | 0.00 | 0.0 | 0.0 | 0.00 | 63 |
+| Official ELoFTR | 0.16 | 0.06 | −0.1 | 1.31 | 0.0 | 0.0 | 0.03 | 393 |
+| MINIMA-ELoFTR | 0.21 | 0.16 | −0.1 | 5.36 | 0.0 | 0.1 | 0.11 | 498 |
+| XoFTR | 0.45 | 0.14 | −0.3 | 9.65 | 0.0 | 0.0 | 0.23 | 452 |
+| r3 | 52.06 ± 1.68 | 38.99 ± 2.92 | −13.1 ± 1.8 | 75.63 ± 1.40 | 27.2 ± 2.2 | 53.9 ± 3.3 | 25.28 ± 0.85 | 870 ± 41 |
+| r5 | 56.90 ± 0.96 | 47.68 ± 1.79 | −9.2 ± 0.9 | 80.03 ± 0.53 | 35.3 ± 1.4 | 64.0 ± 2.2 | 30.13 ± 3.75 | 886 ± 36 |
+
+- **r5 vs r3:** r5 is higher on every seed, and all three paired intervals are above 0. That includes seed 2, whose gap on val was not significant (+0.79). The size of the gain depends on the seed (+2.81 to +9.80).
+- **r5 vs the zero-shot baselines:** every r5 seed is +50.5 to +53.4 AUC@10 above official ELoFTR, MINIMA-ELoFTR, XoFTR and SIFT. The best of them, XoFTR, gets 0.26.
+- **Day / night:** every model scores lower at night. Tone augmentation narrows the gap from 13.1 to 9.2 points.
+- **Test vs val:** test AUC@10 is higher than val for both runs (r5 52.24 vs 47.21, r3 45.46 vs 42.47). Test is a different set of drives and warps (5 per pair, seed 0).
+
+```
+python scripts/eval_homography.py --compare results/eloftr_r3_test_4corner/per_warp.csv results/eloftr_r5_test_4corner/per_warp.csv
+```
+
+## official_test
+
+361 pairs × 5 warps = 1,805 cases. Zero-shot rows only, fixed settings.
+
+| | AUC@10 | AUC@20 | median (px) |
+|---|---:|---:|---:|
+| Identity | 0.00 | 0.00 | 193.3 |
+| SIFT | 0.00 | 0.00 | 433.2 |
+| Official ELoFTR | 0.09 | 1.56 | 113.3 |
+| MINIMA-ELoFTR | 0.13 | 4.09 | 39.9 |
+| XoFTR | 0.20 | 6.29 | 38.4 |
+
+These are window warps. They are not comparable with numbers published on full-canvas warps of the same 361 pairs (e.g. XoFTR++).

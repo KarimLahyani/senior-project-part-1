@@ -183,6 +183,8 @@ Fixed before any model is run on a test split. Nothing here changes after test n
 - SIFT runs on the CPU and is labelled so.
 - The fine-tuned models have the same architecture as official ELoFTR, so their matcher time is the same; their end-to-end time is measured, since it depends on the number of matches.
 
+The results are in `docs/results.md`.
+
 ## Results
 
 Every reported number comes from a run folder `results/<run>/`: the evaluation's `summary.json` (all metrics, day/night, CIs, settings, git commit, device) and `per_warp.csv`, written with `--out results/<run>`; for a fine-tuned checkpoint also the training run's `run.json`. `scripts/collect_results.py` builds `results/runs.csv` from them, one row per run with the headline numbers (AUC in %, median corner error in px). It is not edited by hand.
