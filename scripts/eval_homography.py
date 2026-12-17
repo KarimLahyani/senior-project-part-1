@@ -244,12 +244,16 @@ def eloftr_matcher(ckpt, coarse_thr=COARSE_THR):
     matcher = reparameter(matcher).eval().cuda()
 
     @torch.no_grad()
-    def match(img0, img1):
-        data = {'image0': torch.from_numpy(img0)[None, None].float().cuda() / 255,
-                'image1': torch.from_numpy(img1)[None, None].float().cuda() / 255}
+    def forward(image0, image1):  # (1, 1, H, W) float images in [0, 1], already on the GPU
+        data = {'image0': image0, 'image1': image1}
         matcher(data)
-        return (data['mkpts0_f'].cpu().numpy().astype(np.float64),
-                data['mkpts1_f'].cpu().numpy().astype(np.float64))
+        return data['mkpts0_f'], data['mkpts1_f']
+
+    def match(img0, img1):
+        pts0, pts1 = forward(torch.from_numpy(img0)[None, None].float().cuda() / 255,
+                             torch.from_numpy(img1)[None, None].float().cuda() / 255)
+        return pts0.cpu().numpy().astype(np.float64), pts1.cpu().numpy().astype(np.float64)
+    match.forward = forward
     return match
 
 
@@ -295,15 +299,19 @@ def xoftr_matcher(ckpt, code_dir):
     matcher = matcher.eval().cuda()
 
     @torch.no_grad()
-    def match(img0, img1):
-        for img in (img0, img1):
-            if img.shape[0] % 8 or img.shape[1] % 8:
-                raise ValueError(f'XoFTR needs image sides divisible by 8, got {img.shape}')
-        data = {'image0': torch.from_numpy(img0)[None, None].float().cuda() / 255,
-                'image1': torch.from_numpy(img1)[None, None].float().cuda() / 255}
+    def forward(image0, image1):  # (1, 1, H, W) float images in [0, 1], already on the GPU
+        for img in (image0, image1):
+            if img.shape[-2] % 8 or img.shape[-1] % 8:
+                raise ValueError(f'XoFTR needs image sides divisible by 8, got {tuple(img.shape)}')
+        data = {'image0': image0, 'image1': image1}
         matcher(data)
-        return (data['mkpts0_f'].cpu().numpy().astype(np.float64),
-                data['mkpts1_f'].cpu().numpy().astype(np.float64))
+        return data['mkpts0_f'], data['mkpts1_f']
+
+    def match(img0, img1):
+        pts0, pts1 = forward(torch.from_numpy(img0)[None, None].float().cuda() / 255,
+                             torch.from_numpy(img1)[None, None].float().cuda() / 255)
+        return pts0.cpu().numpy().astype(np.float64), pts1.cpu().numpy().astype(np.float64)
+    match.forward = forward
     code_commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=code_dir,
                                  capture_output=True, text=True).stdout.strip() or None
     match.settings = {'coarse_thr': cfg['match_coarse']['thr'], 'fine_thr': cfg['fine']['thr'],

@@ -183,6 +183,12 @@ Fixed before any model is run on a test split. Nothing here changes after test n
 - SIFT runs on the CPU and is labelled so.
 - The fine-tuned models have the same architecture as official ELoFTR, so their matcher time is the same; their end-to-end time is measured, since it depends on the number of matches.
 
+`scripts/time_methods.py` does this for one method: the first 200 block-test cases, preloaded, 50 warm-up passes, then one timed pass per case. The matcher is timed with CUDA events (wall clock for SIFT), end-to-end with the wall clock after synchronizing. It refuses to run on battery and writes `results/timing/<name>.json` with the medians, the device, the power plan and the precision.
+
+```
+python scripts/time_methods.py --method eloftr --ckpt weights/r5/step_02928.pt --name eloftr_r5
+```
+
 The results are in `docs/results.md`.
 
 ## Results
