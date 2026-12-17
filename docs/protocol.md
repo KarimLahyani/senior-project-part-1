@@ -181,7 +181,7 @@ Fixed before any model is run on a test split. Nothing here changes after test n
 - ELoFTR variants run with RepVGG fused; the precision is stated.
 - Reported: matcher time and end-to-end time (with `USAC_ACCURATE`), median ms per pair.
 - SIFT runs on the CPU and is labelled so.
-- The fine-tuned models have the same architecture as official ELoFTR, so their matcher time is the same; their end-to-end time is measured, since it depends on the number of matches.
+- Every model is measured, fine-tuned ones included: both the matcher time and the end-to-end time depend on the number of matches, since the fine stage refines each coarse match and RANSAC runs on all of them. (Corrected after the timing run. The plan first said the fine-tuned models share official ELoFTR's matcher time because they have the same architecture; measured, they took 58–72 ms. Nothing else in the timing changed.)
 
 `scripts/time_methods.py` does this for one method: the first 200 block-test cases, preloaded, 50 warm-up passes, then one timed pass per case. The matcher is timed with CUDA events (wall clock for SIFT), end-to-end with the wall clock after synchronizing. It refuses to run on battery and writes `results/timing/<name>.json` with the medians, the device, the power plan and the precision.
 

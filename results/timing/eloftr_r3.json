@@ -1,0 +1,47 @@
+{
+ "name": "eloftr_r3",
+ "method": "eloftr",
+ "ckpt": "weights/r3/step_03294.pt",
+ "split": "test",
+ "n_cases": 200,
+ "warmup": 50,
+ "batch": 1,
+ "image0_hw": [
+  480,
+  640
+ ],
+ "image1_hw": [
+  256,
+  384
+ ],
+ "git_commit": "eb48d16",
+ "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+ "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+ "on_ac": true,
+ "power_plan": "HP Recommended",
+ "precision": "FP32 weights and inputs, RepVGG fused; fine-matching correlation under FP16 autocast (upstream)",
+ "deterministic_cuda": true,
+ "versions": {
+  "torch": "2.0.0+cu118",
+  "opencv": "4.8.1"
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999
+ },
+ "coarse_thr": 0.05,
+ "matcher_ms": {
+  "median": 67.12185668945312,
+  "p10": 61.10820388793945,
+  "p90": 75.88587951660156
+ },
+ "end_to_end_ms": {
+  "median": 97.97834999335464,
+  "p10": 81.4980299997842,
+  "p90": 124.25962001143489
+ },
+ "mean_matches": 810.68,
+ "clock": "CUDA events (matcher, GPU methods); wall clock after synchronize (end-to-end, SIFT)"
+}

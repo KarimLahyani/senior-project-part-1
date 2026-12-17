@@ -1,0 +1,47 @@
+{
+ "name": "sift",
+ "method": "sift",
+ "ckpt": null,
+ "split": "test",
+ "n_cases": 200,
+ "warmup": 50,
+ "batch": 1,
+ "image0_hw": [
+  480,
+  640
+ ],
+ "image1_hw": [
+  256,
+  384
+ ],
+ "git_commit": "eb48d16",
+ "device": "cpu",
+ "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+ "on_ac": true,
+ "power_plan": "HP Recommended",
+ "precision": "CPU, OpenCV SIFT",
+ "deterministic_cuda": false,
+ "versions": {
+  "torch": null,
+  "opencv": "4.8.1"
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999
+ },
+ "coarse_thr": null,
+ "matcher_ms": {
+  "median": 51.13079999864567,
+  "p10": 48.0887699930463,
+  "p90": 53.28081000188831
+ },
+ "end_to_end_ms": {
+  "median": 51.4712000003783,
+  "p10": 48.281480006698985,
+  "p90": 53.74079999164678
+ },
+ "mean_matches": 31.665,
+ "clock": "CUDA events (matcher, GPU methods); wall clock after synchronize (end-to-end, SIFT)"
+}

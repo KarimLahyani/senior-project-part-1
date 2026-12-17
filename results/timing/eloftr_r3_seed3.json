@@ -1,0 +1,47 @@
+{
+ "name": "eloftr_r3_seed3",
+ "method": "eloftr",
+ "ckpt": "weights/r3_seed3/step_02196.pt",
+ "split": "test",
+ "n_cases": 200,
+ "warmup": 50,
+ "batch": 1,
+ "image0_hw": [
+  480,
+  640
+ ],
+ "image1_hw": [
+  256,
+  384
+ ],
+ "git_commit": "eb48d16",
+ "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+ "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+ "on_ac": true,
+ "power_plan": "HP Recommended",
+ "precision": "FP32 weights and inputs, RepVGG fused; fine-matching correlation under FP16 autocast (upstream)",
+ "deterministic_cuda": true,
+ "versions": {
+  "torch": "2.0.0+cu118",
+  "opencv": "4.8.1"
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999
+ },
+ "coarse_thr": 0.05,
+ "matcher_ms": {
+  "median": 71.62310409545898,
+  "p10": 59.59942283630371,
+  "p90": 86.69587249755858
+ },
+ "end_to_end_ms": {
+  "median": 99.69850000197766,
+  "p10": 81.15238000173122,
+  "p90": 125.54641999449814
+ },
+ "mean_matches": 725.005,
+ "clock": "CUDA events (matcher, GPU methods); wall clock after synchronize (end-to-end, SIFT)"
+}
