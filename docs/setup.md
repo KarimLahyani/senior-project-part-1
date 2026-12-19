@@ -44,6 +44,21 @@ Writes 5 match images and `summary.json` to `dump/match_pairs/`. This is a setup
 .venv\Scripts\python.exe scripts\eval_homography.py --method xoftr --ckpt weights\xoftr\weights_xoftr_640.ckpt --split val --limit 20 --n-boot 0
 ```
 
+## RoMa (zero-shot baseline)
+- Code: clone github.com/Parskatt/RoMa next to this repo (`../RoMa`, or pass `--roma-code`); used at commit `77f8d68`.
+- Environment: RoMa needs torchvision, requests and loguru, which this environment does not have; installing them here could change the versions the other results were produced with. So RoMa runs in a separate venv that reads this one's packages through a `.pth` file and adds only those three:
+  ```
+  python -m venv ../.venv-roma
+  echo <absolute path of .venv/Lib/site-packages> > ../.venv-roma/Lib/site-packages/eloftr_env.pth
+  ../.venv-roma/Scripts/python -m pip install --no-deps torchvision==0.15.1+cu118 --index-url https://download.pytorch.org/whl/cu118
+  ../.venv-roma/Scripts/python -m pip install requests loguru
+  ```
+- Weights: `weights/roma/roma_outdoor.pth` (github.com/Parskatt/storage/releases/download/roma/roma_outdoor.pth, 445,647,516 bytes, SHA-256 `c7a45c80d41ad788a63c641d1b686d7cb3f297f40097c6f4e75039889e5cc8ba`) and `weights/roma/dinov2_vitl14_pretrain.pth` (dl.fbaipublicfiles.com/dinov2/dinov2_vitl14/dinov2_vitl14_pretrain.pth, 1,217,586,395 bytes, SHA-256 `d5383ea8f4877b2472eb973e0fd72d557c7da5d3611bd527ceeb1d7162cbf428`).
+- Settings: RoMa's own defaults (coarse 560 px, upsampled 864 px, FP16 autocast, certainty threshold 0.05, 10,000 balanced samples), grayscale inputs repeated to 3 channels, the torch seed reset before every pair, deterministic algorithms. RoMa's density estimate for balanced sampling (`romatch/utils/kde.py`) builds a 40,000 x 40,000 matrix that does not fit in 8 GB; `eval_homography.py` replaces it with the same computation in row blocks.
+  ```
+  ../.venv-roma/Scripts/python scripts/eval_homography.py --method roma --ckpt weights/roma/roma_outdoor.pth --split test
+  ```
+
 ## Training
 `scripts/train_homography.py` is a plain PyTorch loop (no Lightning) that fine-tunes on MSRS with homography supervision, in FP32, saving the unfused model. Convert the official checkpoint once:
 

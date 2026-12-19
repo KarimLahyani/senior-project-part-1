@@ -26,6 +26,7 @@ PRECISION = {
     'sift': 'CPU, OpenCV SIFT',
     'eloftr': 'FP32 weights and inputs, RepVGG fused; fine-matching correlation under FP16 autocast (upstream)',
     'xoftr': 'FP32',
+    'roma': 'FP16 autocast (upstream default); includes its own resizing and normalisation on the CPU',
 }
 
 
@@ -44,7 +45,7 @@ def power_state():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--method', required=True, choices=['sift', 'eloftr', 'xoftr'])
+    parser.add_argument('--method', required=True, choices=['sift', 'eloftr', 'xoftr', 'roma'])
     parser.add_argument('--ckpt', help='weights for learned methods')
     parser.add_argument('--name', required=True, help='output file results/timing/<name>.json')
     parser.add_argument('--split', default='test', choices=['val', 'test', 'official_test'])
@@ -52,6 +53,8 @@ def main():
     parser.add_argument('--cases', type=int, default=200, help='timed cases, the first N of the split')
     parser.add_argument('--warmup', type=int, default=50)
     parser.add_argument('--xoftr-code', type=Path, default=Path(__file__).resolve().parents[2] / 'XoFTR')
+    parser.add_argument('--roma-code', type=Path, default=Path(__file__).resolve().parents[2] / 'RoMa')
+    parser.add_argument('--dinov2', type=Path, default=Path('weights/roma/dinov2_vitl14_pretrain.pth'))
     parser.add_argument('--out-dir', type=Path, default=Path('results/timing'))
     args = parser.parse_args()
     if args.method in GPU_METHODS and not args.ckpt:
@@ -126,7 +129,7 @@ def main():
         'versions': {'torch': torch.__version__ if gpu else None, 'opencv': cv2.__version__},
         'ransac': {**RANSAC, 'method': 'usac_accurate'},
         'coarse_thr': COARSE_THR if args.method == 'eloftr' else None,
-        **({'xoftr': match.settings} if args.method == 'xoftr' else {}),
+        **({args.method: match.settings} if args.method in ('xoftr', 'roma') else {}),
         'matcher_ms': stats(matcher_ms), 'end_to_end_ms': stats(e2e_ms),
         'mean_matches': float(np.mean(n_matches)),
         'clock': 'CUDA events (matcher, GPU methods); wall clock after synchronize (end-to-end, SIFT)',

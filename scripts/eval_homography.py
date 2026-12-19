@@ -12,7 +12,9 @@ breakdown and bootstrap 95% CIs over pairs.
 
 Methods: identity (H = I, no matching), sift (CPU), eloftr (official .ckpt or a state_dict
 .pt from scripts/convert_checkpoint.py or scripts/train_homography.py), xoftr (XoFTR's
-released .ckpt; code from a clone of github.com/OnderT/XoFTR, --xoftr-code). A new method only
+released .ckpt; code from a clone of github.com/OnderT/XoFTR, --xoftr-code), roma (RoMa outdoor,
+zero-shot; code from a clone of github.com/Parskatt/RoMa, --roma-code; --ckpt is the RoMa weights,
+--dinov2 its DINOv2 backbone weights; runs in its own environment, see docs/setup.md). A new method only
 needs a matcher: a callable (img0, img1) -> (pts0, pts1) on uint8 grayscale images,
 registered in MATCHERS.
 """
@@ -319,13 +321,66 @@ def xoftr_matcher(ckpt, code_dir):
     return match
 
 
+def roma_matcher(ckpt, dinov2, code_dir, num=10000):
+    """RoMa outdoor with its own defaults (coarse 560 px, upsampled 864 px, FP16 autocast,
+    certainty threshold 0.05, balanced sampling of `num` matches). Both images go in as the same
+    grayscale images every method sees, repeated to 3 channels. Sampling is random: the torch
+    seed is reset before every pair so that reruns give the same matches."""
+    import torch
+    from PIL import Image
+    sys.path.insert(0, str(Path(code_dir)))
+    from romatch import roma_outdoor
+    import romatch.models.matcher as roma_matcher_mod
+
+    def kde_chunked(x, std=0.1, half=True, down=None, chunk=4096):
+        # RoMa's kde (romatch/utils/kde.py) row block by row block: the same density per point,
+        # without the full N x N matrix that does not fit in 8 GB for N = 40,000 samples.
+        if half:
+            x = x.half()
+        y = x if down is None else x[::down]
+        return torch.cat([(-torch.cdist(x[i:i + chunk], y) ** 2 / (2 * std ** 2)).exp().sum(dim=-1)
+                          for i in range(0, len(x), chunk)])
+    roma_matcher_mod.kde = kde_chunked
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    torch.use_deterministic_algorithms(True)
+    weights = torch.load(ckpt, map_location='cuda')
+    dino = torch.load(dinov2, map_location='cuda')
+    model = roma_outdoor(device='cuda', weights=weights, dinov2_weights=dino)
+    model.eval()
+
+    @torch.no_grad()
+    def match(img0, img1):
+        torch.manual_seed(0)
+        a, b = (Image.fromarray(np.ascontiguousarray(im)).convert('RGB') for im in (img0, img1))
+        warp, cert = model.match(a, b, device='cuda')
+        m, _ = model.sample(warp, cert, num=num)
+        k0, k1 = model.to_pixel_coordinates(m, img0.shape[0], img0.shape[1], img1.shape[0], img1.shape[1])
+        return k0.cpu().numpy().astype(np.float64), k1.cpu().numpy().astype(np.float64)
+
+    def forward(image0, image1):  # GPU tensors (1, 1, H, W) in [0, 1], as for the other GPU methods
+        k0, k1 = match(*((t[0, 0] * 255).round().byte().cpu().numpy() for t in (image0, image1)))
+        return torch.from_numpy(k0), torch.from_numpy(k1)
+    match.forward = forward
+    code_commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=code_dir,
+                                 capture_output=True, text=True).stdout.strip() or None
+    match.settings = {'coarse_res': 560, 'upsample_res': 864, 'sample_thresh': model.sample_thresh,
+                      'sample_mode': model.sample_mode, 'num_samples': num, 'amp': 'float16',
+                      'code_commit': code_commit, 'dinov2': Path(dinov2).name,
+                      'kde': 'computed in row blocks of 4096 (same values, less memory)'}
+    return match
+
+
 MATCHERS = {
     'identity': None,
     'sift': lambda args: sift_matcher(),
     'eloftr': lambda args: eloftr_matcher(args.ckpt, args.coarse_thr),
     'xoftr': lambda args: xoftr_matcher(args.ckpt, args.xoftr_code),
+    'roma': lambda args: roma_matcher(args.ckpt, args.dinov2, args.roma_code),
 }
-GPU_METHODS = ('eloftr', 'xoftr')
+GPU_METHODS = ('eloftr', 'xoftr', 'roma')
+ROMA_CODE = Path(__file__).resolve().parents[2] / 'RoMa'
+DINOV2 = Path('weights/roma/dinov2_vitl14_pretrain.pth')
 
 
 # ---------------------------------------------------------------- evaluation
@@ -460,6 +515,9 @@ def main():
     parser.add_argument('--coarse-thr', type=float, default=COARSE_THR, help='ELoFTR coarse match threshold')
     parser.add_argument('--xoftr-code', type=Path, default=Path(__file__).resolve().parents[2] / 'XoFTR',
                         help='clone of github.com/OnderT/XoFTR (default: next to this repo)')
+    parser.add_argument('--roma-code', type=Path, default=ROMA_CODE,
+                        help='clone of github.com/Parskatt/RoMa (default: next to this repo)')
+    parser.add_argument('--dinov2', type=Path, default=DINOV2, help="RoMa's DINOv2 ViT-L/14 weights")
     parser.add_argument('--full-canvas', action='store_true',
                         help='full 640x480 canvas with black borders, the window placed at its '
                              'position (only for comparing zero-shot methods with published numbers)')
@@ -480,8 +538,8 @@ def main():
         parser.error('--method is required')
     if args.method in GPU_METHODS and not args.ckpt:
         parser.error(f'--ckpt is required for {args.method}')
-    if args.method == 'xoftr' and args.coarse_thr != COARSE_THR:
-        parser.error('--coarse-thr is for eloftr; xoftr always uses its own defaults')
+    if args.method in ('xoftr', 'roma') and args.coarse_thr != COARSE_THR:
+        parser.error(f'--coarse-thr is for eloftr; {args.method} always uses its own defaults')
 
     from src.datasets.msrs_homography import MSRSHomographyDataset
     dataset = MSRSHomographyDataset(args.data, split=args.split,
@@ -514,7 +572,7 @@ def main():
         'ransac': {**ransac, 'method': args.estimator, 'rng_seed': 0},
         'coarse_thr': (args.coarse_thr if args.method == 'eloftr'
                        else match.settings['coarse_thr'] if args.method == 'xoftr' else None),
-        **({'xoftr': match.settings} if args.method == 'xoftr' else {}),
+        **({args.method: match.settings} if args.method in ('xoftr', 'roma') else {}),
         'corners': CORNERS.tolist(), 'n_boot': args.n_boot, 'bootstrap_seed': args.seed,
         'ms_match_median': float(np.median(ms)),
         'note_ms': 'matcher only, one pass per case, not the timing protocol',
