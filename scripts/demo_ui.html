@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RGB-thermal registration: pipeline demo</title>
+<style>
+  :root { --bg:#18181c; --panel:#222228; --line:#34343c; --text:#ececec; --dim:#9a9aa2; --accent:#5ad26e; --warn:#eb5050; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Segoe UI, Arial, sans-serif; display:flex; height:100vh; }
+  aside { width:300px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:18px; overflow:auto; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; padding:16px 20px; gap:10px; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:16px; }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; }
+  .tabs button { flex:1; }
+  button, select, input { font:inherit; color:var(--text); background:#2c2c34; border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
+  button { cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#5a5a66; }
+  button.on { background:#3a3a46; border-color:#6a6a78; }
+  button.primary { background:#2f6b3b; border-color:#3f8a4e; width:100%; padding:9px; font-weight:600; margin-top:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  label { display:block; color:var(--dim); font-size:12px; margin:10px 0 4px; }
+  select, input[type=text], input[type=number] { width:100%; }
+  .row { display:flex; gap:6px; }
+  .row > * { flex:1; }
+  .thumbs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
+  .thumbs img { width:100%; border-radius:4px; border:1px solid var(--line); background:#111; aspect-ratio:4/3; object-fit:cover; }
+  .hint { color:var(--dim); font-size:12px; margin-top:8px; }
+  #stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#111114; border:1px solid var(--line); border-radius:8px; position:relative; }
+  #stage img { max-width:100%; max-height:100%; display:block; }
+  #empty { color:var(--dim); text-align:center; padding:30px; }
+  #busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(17,17,20,.75); font-size:15px; }
+  .spin { width:22px; height:22px; border:3px solid #444; border-top-color:var(--accent); border-radius:50%; animation:s 1s linear infinite; margin-right:10px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  .controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .steps { display:flex; gap:4px; flex-wrap:wrap; }
+  .steps button { padding:4px 9px; font-size:12px; }
+  .steps button.done { color:var(--dim); }
+  .stats { display:flex; gap:18px; flex-wrap:wrap; color:var(--dim); font-size:13px; }
+  .stats b { color:var(--text); font-weight:600; }
+  .ok { color:var(--accent) !important; } .bad { color:var(--warn) !important; }
+  #err { color:var(--warn); font-size:12px; margin-top:10px; white-space:pre-wrap; }
+  details { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; font-size:12.5px; color:#c9c9cf; }
+  summary { cursor:pointer; color:var(--text); font-weight:600; font-size:13px; }
+  details dt { color:var(--text); font-weight:600; margin-top:9px; }
+  details dd { margin:2px 0 0 0; color:var(--dim); }
+  #numHelp { flex:none; margin:0; border-top:0; padding-top:0; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Pipeline demo</h1>
+  <div class="sub">RGB-thermal homography with fine-tuned EfficientLoFTR. Model: <span id="model">…</span></div>
+  <div class="tabs">
+    <button id="tabStored" class="on">Dataset pair</button>
+    <button id="tabUpload">Your images</button>
+  </div>
+
+  <div id="paneStored">
+    <label>Split</label>
+    <select id="split">
+      <option value="val">validation (344 pairs)</option>
+      <option value="test">block test (370 pairs)</option>
+      <option value="official_test">official test (361 pairs)</option>
+    </select>
+    <label>Day / night</label>
+    <select id="tod"><option value="">all</option><option value="D">day</option><option value="N">night</option></select>
+    <label>Pair ID</label>
+    <div class="row">
+      <input id="name" type="text" list="names" placeholder="e.g. 00498D.png" autocomplete="off">
+      <button id="random" title="random pair" style="flex:none">Random</button>
+    </div>
+    <datalist id="names"></datalist>
+    <label>Warp (stored, fixed per pair)</label>
+    <select id="warp"></select>
+    <div class="thumbs"><img id="thumbVi" alt=""><img id="thumbIr" alt=""></div>
+  </div>
+
+  <div id="paneUpload" style="display:none">
+    <label>RGB image (aligned with the thermal image)</label>
+    <input id="fileRgb" type="file" accept="image/*">
+    <label>Thermal image</label>
+    <input id="fileIr" type="file" accept="image/*">
+    <label>Random warp seed</label>
+    <input id="seed" type="number" value="0" min="0">
+    <label><input id="night" type="checkbox" style="width:auto"> night image (brighter display only)</label>
+    <div class="thumbs"><img id="upVi" alt=""><img id="upIr" alt=""></div>
+    <div class="hint">Both images are resized to 640×480. The true homography is only known if the two images are already aligned pixel to pixel.</div>
+  </div>
+
+  <button id="run" class="primary">Run the pipeline</button>
+  <div id="err"></div>
+
+  <details open>
+    <summary>What do these settings mean?</summary>
+    <dl>
+      <dt>Split</dt>
+      <dd><b>Validation</b>: pairs used to choose the model and the settings. <b>Block test</b>: drives the model never saw in
+        training, used for the reported results. <b>Official test</b>: MSRS's own test set. Most of its pairs are in our training or
+        validation split, so it is not a fair test for the fine-tuned model (we only report zero-shot methods on it).</dd>
+      <dt>Day / night</dt>
+      <dd>Filters the pair list. The day/night label is the last letter of the file name (D or N). Night is harder: the RGB
+        image is dark and looks least like the thermal image.</dd>
+      <dt>Pair ID</dt>
+      <dd>The MSRS file name of an aligned RGB–thermal pair (the same name in both folders). Type one or press Random.</dd>
+      <dt>Warp</dt>
+      <dd>Each validation pair has 3 and each test pair 5 fixed random warps, made once with a fixed seed so every method is
+        scored on exactly the same cases. A warp = a window position plus four corner moves of up to ±48 px.</dd>
+      <dt>Your images</dt>
+      <dd>Two images of the same scene that are already aligned pixel to pixel. A new random warp is drawn from the seed, so the
+        true H, and therefore the corner error, is known. If your images are not aligned, the error shown is meaningless.</dd>
+      <dt>Fixed settings (not editable)</dt>
+      <dd>Window 384×256 px; coarse match threshold 0.05; estimator OpenCV USAC_ACCURATE with a 2 px inlier threshold; model:
+        the fine-tuned EfficientLoFTR shown at the top.</dd>
+      <dt>Player</dt>
+      <dd>Play all runs the 11 steps with the voice-over; Prev/Next or the step buttons jump; arrow keys and space also work.
+        Speed changes the animation and the voice. Faded step buttons are still being drawn.</dd>
+    </dl>
+  </details>
+</aside>
+
+<main>
+  <div class="controls">
+    <button id="prev" disabled>◀ Prev</button>
+    <button id="play" disabled>▶ Play all</button>
+    <button id="next" disabled>Next ▶</button>
+    <button id="replay" disabled title="replay this step">↻ Replay step</button>
+    <label style="margin:0 0 0 8px">speed</label>
+    <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+    <label style="margin:0 0 0 8px; color:var(--text)"><input id="voice" type="checkbox" checked style="width:auto; vertical-align:-2px"> voice-over</label>
+    <span id="label" style="color:var(--dim); margin-left:auto"></span>
+  </div>
+  <div class="steps" id="steps"></div>
+  <div id="stage">
+    <div id="empty">Choose a pair on the left and press <b>Run the pipeline</b>.<br>The page then shows each step of the registration, from building the window to the final alignment.</div>
+    <img id="frame" alt="" style="display:none">
+    <div id="busy"><div class="spin"></div><span id="busyText">running the model…</span></div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <details id="numHelp">
+    <summary>What do these numbers mean?</summary>
+    <dl>
+      <dt>matches / inliers</dt><dd>Point pairs found by the matcher, and how many of them agree with the estimated H within 2 px.</dd>
+      <dt>corner error</dt><dd>Mean distance, at the four corners of the RGB image, between where the true H and the estimated H send them.
+        Green if 10 px or less (a success at 10 px). The report's AUC@10 averages this over all test cases.</dd>
+      <dt>CNN / attention / coarse / fine</dt><dd>Time of each part of EfficientLoFTR on this pair (median of several runs, GPU synchronised
+        around each part, so slightly slower than a plain run).</dd>
+      <dt>estimator / total</dt><dd>Time of the robust H estimation on the CPU, and matcher + estimator. Times rise if the GPU is busy with something else.</dd>
+    </dl>
+  </details>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let meta = null, result = null, cur = 0, fi = 0, timer = null, playingAll = false, mode = 'stored';
+const up = { rgb: null, thermal: null };
+
+async function init() {
+  meta = await (await fetch('/api/pairs')).json();
+  $('model').textContent = meta.model;
+  fillNames();
+  $('name').value = meta.pairs.val.includes('00498D.png') ? '00498D.png' : meta.pairs.val[0];
+  thumbs();
+}
+function filtered() {
+  const t = $('tod').value;
+  return meta.pairs[$('split').value].filter(n => !t || n.replace('.png', '').endsWith(t));
+}
+function fillNames() {
+  const names = filtered();
+  $('names').innerHTML = names.map(n => `<option value="${n}">`).join('');
+  const nw = meta.n_warps[$('split').value];
+  $('warp').innerHTML = Array.from({ length: nw }, (_, i) => `<option value="${i}">warp ${i}</option>`).join('');
+  if (!names.includes($('name').value)) $('name').value = names[0] || '';
+  thumbs();
+}
+function thumbs() {
+  const n = $('name').value.trim(), s = $('split').value;
+  if (!meta || !meta.pairs[s].includes(n)) { $('thumbVi').removeAttribute('src'); $('thumbIr').removeAttribute('src'); return; }
+  $('thumbVi').src = `/api/thumb?split=${s}&name=${encodeURIComponent(n)}&mod=vi`;
+  $('thumbIr').src = `/api/thumb?split=${s}&name=${encodeURIComponent(n)}&mod=ir`;
+}
+$('split').onchange = fillNames; $('tod').onchange = fillNames;
+$('name').oninput = thumbs;
+$('random').onclick = () => { const a = filtered(); $('name').value = a[Math.floor(Math.random() * a.length)]; $('warp').value = Math.floor(Math.random() * meta.n_warps[$('split').value]); thumbs(); };
+
+function setMode(m) {
+  mode = m;
+  $('tabStored').classList.toggle('on', m === 'stored'); $('tabUpload').classList.toggle('on', m === 'upload');
+  $('paneStored').style.display = m === 'stored' ? '' : 'none'; $('paneUpload').style.display = m === 'upload' ? '' : 'none';
+}
+$('tabStored').onclick = () => setMode('stored'); $('tabUpload').onclick = () => setMode('upload');
+function readFile(input, key, img) {
+  input.onchange = () => {
+    const f = input.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { up[key] = r.result; $(img).src = r.result; };
+    r.readAsDataURL(f);
+  };
+}
+readFile($('fileRgb'), 'rgb', 'upVi'); readFile($('fileIr'), 'thermal', 'upIr');
+
+$('run').onclick = async () => {
+  $('err').textContent = '';
+  let body;
+  if (mode === 'stored') {
+    const n = $('name').value.trim();
+    if (!meta.pairs[$('split').value].includes(n)) { $('err').textContent = 'Unknown pair ID for this split.'; return; }
+    body = { mode: 'stored', split: $('split').value, name: n, warp: +$('warp').value };
+  } else {
+    if (!up.rgb || !up.thermal) { $('err').textContent = 'Choose both images.'; return; }
+    body = { mode: 'upload', rgb: up.rgb, thermal: up.thermal, seed: +$('seed').value, night: $('night').checked };
+  }
+  stop(); $('run').disabled = true; $('busy').style.display = 'flex';
+  const t0 = performance.now();
+  const tick = setInterval(() => $('busyText').textContent = `running the model and drawing the steps… ${((performance.now() - t0) / 1000).toFixed(0)} s`, 500);
+  try {
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    result = data;
+    result.steps.forEach(s => s.imgs = null);
+    $('busyText').textContent = 'drawing step 1…';
+    await load(0);
+    showStats(); buildSteps();
+    $('empty').style.display = 'none'; $('frame').style.display = '';
+    ['prev', 'play', 'next', 'replay'].forEach(id => $(id).disabled = false);
+    go(0, true);
+    prefetch(result.id);
+  } catch (e) { $('err').textContent = e.message; }
+  finally { clearInterval(tick); $('busy').style.display = 'none'; $('run').disabled = false; $('busyText').textContent = 'running the model…'; }
+};
+
+const pending = {};
+function load(i) {
+  const r = result, s = r.steps[i];
+  if (s.imgs) return Promise.resolve();
+  const key = r.id + ':' + i;
+  if (!pending[key]) pending[key] = fetch(`/api/step?id=${r.id}&k=${s.step}`).then(x => x.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    s.imgs = d.frames.map(b => 'data:image/jpeg;base64,' + b);
+    const btn = $('steps').querySelector(`button[data-i="${i}"]`); if (btn) btn.style.opacity = 1;
+  });
+  return pending[key];
+}
+async function prefetch(id) {
+  for (let i = 1; result && result.id === id && i < result.steps.length; i++) {
+    try { await load(i); } catch (e) { $('err').textContent = e.message; return; }
+  }
+}
+function showStats() {
+  const s = result.summary, e = s.corner_error;
+  $('label').textContent = `${result.label} · ${result.model} · prepared in ${result.seconds} s`;
+  const ms = s.ms;
+  $('stats').innerHTML = [
+    `matches <b>${s.matches}</b>`, `inliers <b>${s.inliers}</b>`,
+    `corner error <b class="${e !== null && e <= 10 ? 'ok' : 'bad'}">${e === null ? 'failed' : e.toFixed(2) + ' px'}</b>`,
+    `CNN <b>${ms.backbone} ms</b>`, `attention <b>${ms.loftr_coarse} ms</b>`, `coarse <b>${ms.coarse_matching} ms</b>`,
+    `fine <b>${(ms.fine_preprocess + ms.fine_matching).toFixed(1)} ms</b>`, `estimator <b>${s.ms_estimator} ms</b>`,
+    `total <b>${(ms.total + s.ms_estimator).toFixed(0)} ms</b>`,
+  ].map(x => `<span>${x}</span>`).join('');
+}
+function buildSteps() {
+  $('steps').innerHTML = result.steps.map((s, i) => `<button data-i="${i}" title="${s.title}" style="opacity:${s.imgs ? 1 : .45}">${i + 1}. ${short(s.title)}</button>`).join('');
+  $('steps').querySelectorAll('button').forEach(b => b.onclick = () => { playingAll = false; $('play').textContent = '▶ Play all'; go(+b.dataset.i, true); });
+}
+function short(t) { return t.replace(/^(The data: |What the matcher sees)/, m => m.startsWith('The') ? '' : 'Inputs').split(/[:(,]/)[0].slice(0, 26); }
+
+async function go(i, animate) {
+  clearInterval(timer);
+  cur = Math.max(0, Math.min(result.steps.length - 1, i));
+  if (!result.steps[cur].imgs) {
+    const want = cur;
+    $('busy').style.display = 'flex'; $('busyText').textContent = `drawing step ${cur + 1}…`;
+    try { await load(cur); } catch (e) { $('err').textContent = e.message; }
+    $('busy').style.display = 'none';
+    if (want !== cur) return;
+  }
+  $('steps').querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === cur); b.classList.toggle('done', k < cur); });
+  $('prev').disabled = cur === 0; $('next').disabled = cur === result.steps.length - 1;
+  const imgs = result.steps[cur].imgs;
+  fi = animate ? 0 : imgs.length - 1;
+  $('frame').src = imgs[fi];
+  if (!animate) return;
+  say(result.steps[cur].say);
+  timer = setInterval(() => {
+    fi++;
+    if (fi >= imgs.length) {
+      clearInterval(timer);
+      if (playingAll) {
+        if (cur < result.steps.length - 1) speechDone.then(() => setTimeout(() => playingAll && go(cur + 1, true), 900 / +$('speed').value));
+        else { playingAll = false; $('play').textContent = '▶ Play all'; }
+      }
+      return;
+    }
+    $('frame').src = imgs[fi];
+  }, 1000 / (result.fps * +$('speed').value));
+}
+function stop() { clearInterval(timer); playingAll = false; $('play').textContent = '▶ Play all'; speechSynthesis.cancel(); }
+let speechDone = Promise.resolve();
+function englishVoice() {
+  const v = speechSynthesis.getVoices();
+  return v.find(x => /en[-_](US|GB)/i.test(x.lang) && /natural|online/i.test(x.name)) || v.find(x => /^en/i.test(x.lang)) || null;
+}
+function say(text) {
+  speechSynthesis.cancel();
+  if (!$('voice').checked || !text) { speechDone = Promise.resolve(); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  const v = englishVoice(); if (v) u.voice = v;
+  u.rate = Math.min(1.6, Math.max(0.8, +$('speed').value));
+  speechDone = new Promise(r => { u.onend = r; u.onerror = r; });
+  speechSynthesis.speak(u);
+}
+$('voice').onchange = () => { if (!$('voice').checked) speechSynthesis.cancel(); };
+$('prev').onclick = () => { stop(); go(cur - 1, true); };
+$('next').onclick = () => { stop(); go(cur + 1, true); };
+$('replay').onclick = () => { stop(); go(cur, true); };
+$('play').onclick = () => {
+  if (playingAll) { stop(); return; }
+  playingAll = true; $('play').textContent = '❚❚ Pause';
+  go(cur === result.steps.length - 1 ? 0 : cur, true);
+};
+document.addEventListener('keydown', e => {
+  if (!result || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') $('next').click();
+  if (e.key === 'ArrowLeft') $('prev').click();
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+});
+init().catch(e => $('err').textContent = 'Could not reach the server: ' + e.message);
+</script>
+</body>
+</html>
