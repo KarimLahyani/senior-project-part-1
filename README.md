@@ -1,264 +1,154 @@
-# Efficient LoFTR: Semi-Dense Local Feature Matching with Sparse-Like Speed
+# RGB–thermal image registration with EfficientLoFTR
 
-### [Project Page](https://zju3dv.github.io/efficientloftr) | [Paper](https://zju3dv.github.io/efficientloftr/files/EfficientLoFTR.pdf) 
-<br/>
+Fine-tuning [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) (ELoFTR) to align thermal images with RGB images of road scenes, by day and by night.
 
-> Efficient LoFTR: Semi-Dense Local Feature Matching with Sparse-Like Speed  
-> [Yifan Wang](https://github.com/wyf2020)<sup>\*</sup>, [Xingyi He](https://github.com/hxy-123)<sup>\*</sup>, [Sida Peng](https://pengsida.net), [Dongli Tan](https://github.com/Cuistiano), [Xiaowei Zhou](http://xzhou.me)  
-> CVPR 2024 Highlight
+Given an RGB image and a displaced, distorted thermal view of the same scene, the model finds matching points between the two, and a robust estimator turns them into the homography that aligns them. The matcher is fine-tuned on 730 aligned image pairs from [MSRS](https://github.com/Linfeng-Tang/MSRS), with random homographies as ground truth, so no manual labels are needed.
 
-https://github.com/zju3dv/EfficientLoFTR/assets/69951260/40890d21-180e-4e70-aeba-219178b0d824
+![Pipeline: a thermal window is warped by a known homography, EfficientLoFTR matches it to the RGB image, and the estimated homography is scored at the four image corners](assets/pipeline.png)
 
-## 🌟News🌟
-<b>[2025-02]</b> To enhance multi-modality matching with EfficientLoFTR and improve its applicability to UAV localization, autonomous driving, and beyond, check out our latest work, [MatchAnything](https://github.com/zju3dv/MatchAnything)! Try our demo and see it in action!
+*Overview on one validation pair. The correspondences in (c) are drawn from the ground truth for illustration. Images from MSRS.*
 
-<b>[2025-07]</b> EfficientLoFTR is now part of 🤗 [Hugging Face Transformers](https://github.com/huggingface/transformers) (credit to [sbucaille](https://github.com/sbucaille)!).
-You can run inference with a few lines of code using `pip install transformers`. [[model card](https://huggingface.co/zju-community/efficientloftr)]
-## TODO List
-- [x] Inference code and pretrained models
-- [x] Code for reproducing the test-set results
-- [x] Add options of flash-attention for better performance
-- [x] [jupyter notebook demo](https://github.com/zju3dv/EfficientLoFTR/blob/089f6665722398007908977891f47f2c002f2aec/notebooks/demo_single_pair.ipynb) for matching a pair of images
-- [x] Training code
+**Contents:** [Results](#results) · [Setup](#setup) · [Usage](#usage) · [Evaluation protocol](#evaluation-protocol) · [Repository layout](#repository-layout) · [Limitations](#limitations) · [Licence and credits](#licence-and-credits)
 
-## Installation
-```shell
-conda env create -f environment.yaml
-conda activate eloftr
-pip install torch==2.0.0+cu118 --index-url https://download.pytorch.org/whl/cu118
-pip install -r requirements.txt 
-```
-The test and training can be downloaded by [download link](https://drive.google.com/drive/folders/1DOcOPZb3-5cWxLqn256AhwUVjBPifhuf?usp=sharing) provided by LoFTR
+## Results
 
-We provide our pretrained model in [download link](https://drive.google.com/drive/folders/1GOw6iVqsB-f1vmG6rNmdCcgwfB4VZ7_Q?usp=sharing)
+Test set: 370 image pairs, each with 5 random homographies (1,850 cases), from stretches of driving that were not used for training. Every method gets the same cases and the same estimator settings, which were fixed before the test was run (see [Evaluation protocol](#evaluation-protocol)).
 
-## Match image pairs with EfficientLoFTR
+| Method | AUC@10 ↑ | AUC@10 day | AUC@10 night | Success@10 ↑ | Median error ↓ | Time per pair ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| SIFT (CPU) | 0.00 | 0.00 | 0.00 | 0.0% | 434.2 px | 51 ms |
+| EfficientLoFTR, official weights | 0.08 | 0.16 | 0.06 | 0.4% | 116.1 px | 67 ms |
+| MINIMA-EfficientLoFTR | 0.16 | 0.21 | 0.16 | 0.8% | 38.7 px | 79 ms |
+| XoFTR | 0.26 | 0.45 | 0.14 | 2.2% | 33.3 px | 98 ms |
+| RoMa\* | 0.15 | 0.22 | 0.13 | 1.6% | 26.9 px | 3,988 ms |
+| **Fine-tuned** (`r3`) | 45.46 ± 2.22 | 52.06 | 38.99 | 79.2% | 4.65 px | 96–100 ms |
+| **Fine-tuned + tone augmentation** (`r5`) | **52.24 ± 1.37** | **56.90** | **47.68** | **85.0%** | **3.85 px** | 84–102 ms |
 
-<details>
-<summary><b>[Basic Usage]</b></summary>
+- **Error** is the mean distance between the four RGB image corners mapped by the estimated and by the true homography. **AUC@10** is the area under the recall curve of this error up to 10 px, scaled to 0–100. **Success@10** is the share of cases with an error of at most 10 px. A failed estimate counts as an infinite error.
+- The first five rows are zero-shot: released weights (or none), no fine-tuning. Fine-tuned rows are means over 3 training seeds (± standard deviation). \*RoMa was added after the test plan had been fixed, with the same settings.
+- **Time** is the median end-to-end time (matching and homography estimation) on an RTX 3060 Laptop GPU; for the fine-tuned models, the range over the seeds.
+- `r5` adds random contrast, brightness and gamma to the training images. Adding blur and noise as well (`r4`) made the model much worse: 12.66 AUC@10 on validation, against 41.95 for `r3` (seed 1).
 
-```python
-import torch
-import cv2
-import numpy as np
-from copy import deepcopy
-from src.loftr import LoFTR, full_default_cfg, reparameter
+<p align="center"><img src="assets/speed_accuracy.png" width="640" alt="AUC@10 against time per pair: only the two fine-tuned models are both accurate and fast"></p>
 
-# Initialize the matcher with default settings
-_default_cfg = deepcopy(full_default_cfg)
-matcher = LoFTR(config=_default_cfg)
+More: [per-seed results, confidence intervals and the day/night breakdown](docs/results.md), [all runs in one table](results/runs.csv), [timing files](results/timing).
 
-# Load pretrained weights
-matcher.load_state_dict(torch.load("weights/eloftr_outdoor.ckpt")['state_dict'])
-matcher = reparameter(matcher)  # Essential for good performance
-matcher = matcher.eval().cuda()
+## Setup
 
-# Load and preprocess images
-img0_raw = cv2.imread("path/to/image0.jpg", cv2.IMREAD_GRAYSCALE)
-img1_raw = cv2.imread("path/to/image1.jpg", cv2.IMREAD_GRAYSCALE)
+Tested on Windows 11 with Python 3.10, PyTorch 2.0.0 (CUDA 11.8) and an RTX 3060 Laptop GPU (6 GB).
 
-# Resize images to be divisible by 32
-img0_raw = cv2.resize(img0_raw, (img0_raw.shape[1]//32*32, img0_raw.shape[0]//32*32))
-img1_raw = cv2.resize(img1_raw, (img1_raw.shape[1]//32*32, img1_raw.shape[0]//32*32))
+1. **Code**
 
-# Convert to tensors
-img0 = torch.from_numpy(img0_raw)[None][None].cuda() / 255.
-img1 = torch.from_numpy(img1_raw)[None][None].cuda() / 255.
-batch = {'image0': img0, 'image1': img1}
+   ```shell
+   git clone https://github.com/KarimLahyani/senior-project-part-1.git
+   cd senior-project-part-1
+   ```
 
-# Inference
-with torch.no_grad():
-    matcher(batch)
-    mkpts0 = batch['mkpts0_f'].cpu().numpy()  # Matched keypoints in image0
-    mkpts1 = batch['mkpts1_f'].cpu().numpy()  # Matched keypoints in image1
-    mconf = batch['mconf'].cpu().numpy()      # Matching confidence scores
-```
+2. **Environment.** Follow [docs/setup.md](docs/setup.md), which lists the exact package versions and the extra steps for the XoFTR and RoMa baselines. Then activate it (`.venv\Scripts\Activate.ps1`) and add the packages for training and tests; the commands below assume this.
 
-</details>
+   ```shell
+   python -m pip install matplotlib==3.10.9 pytest
+   ```
 
-<details>
-<summary><b>[Advanced Usage](with <a href="https://github.com/zju3dv/EfficientLoFTR/blob/089f6665722398007908977891f47f2c002f2aec/notebooks/demo_single_pair.ipynb">jupyter notebook</a>)</b></summary>
+3. **Data.** Get [MSRS](https://github.com/Linfeng-Tang/MSRS) (commit `5fa66e3`) and copy its `train/` and `test/` folders into `data/msrs/raw/`; `vi` is RGB and `ir` is thermal. The splits and the test homographies are already in the repository.
 
-```python
-import torch
-import cv2
-import numpy as np
-import matplotlib.cm as cm
-from copy import deepcopy
-from src.loftr import LoFTR, full_default_cfg, opt_default_cfg, reparameter
-from src.utils.plotting import make_matching_figure
+   ```
+   data/msrs/raw/
+   ├── train/{vi,ir}/*.png
+   └── test/{vi,ir}/*.png
+   ```
 
-# Model configuration options
-model_type = 'full'  # Choose: 'full' for best quality, 'opt' for best efficiency
-precision = 'fp32'   # Choose: 'fp32', 'mp' (mixed precision), 'fp16' for best efficiency
+4. **Weights.** Download `eloftr_outdoor.ckpt` from the [EfficientLoFTR authors' Drive folder](https://drive.google.com/drive/folders/1GOw6iVqsB-f1vmG6rNmdCcgwfB4VZ7_Q?usp=sharing) into `weights/`. Our fine-tuned weights are not published; you can [train your own](#fine-tune), with results that vary slightly between seeds and GPUs.
 
-# Load appropriate config
-if model_type == 'full':
-    _default_cfg = deepcopy(full_default_cfg)
-elif model_type == 'opt':
-    _default_cfg = deepcopy(opt_default_cfg)
-
-# Set precision options
-if precision == 'mp':
-    _default_cfg['mp'] = True
-elif precision == 'fp16':
-    _default_cfg['half'] = True
-
-# Initialize matcher
-matcher = LoFTR(config=_default_cfg)
-matcher.load_state_dict(torch.load("weights/eloftr_outdoor.ckpt")['state_dict'])
-matcher = reparameter(matcher)
-
-# Apply precision settings
-if precision == 'fp16':
-    matcher = matcher.half()
-
-matcher = matcher.eval().cuda()
-
-# Load and preprocess images
-img0_raw = cv2.imread("path/to/image0.jpg", cv2.IMREAD_GRAYSCALE)
-img1_raw = cv2.imread("path/to/image1.jpg", cv2.IMREAD_GRAYSCALE)
-img0_raw = cv2.resize(img0_raw, (img0_raw.shape[1]//32*32, img0_raw.shape[0]//32*32))
-img1_raw = cv2.resize(img1_raw, (img1_raw.shape[1]//32*32, img1_raw.shape[0]//32*32))
-
-# Convert to tensors with appropriate precision
-if precision == 'fp16':
-    img0 = torch.from_numpy(img0_raw)[None][None].half().cuda() / 255.
-    img1 = torch.from_numpy(img1_raw)[None][None].half().cuda() / 255.
-else:
-    img0 = torch.from_numpy(img0_raw)[None][None].cuda() / 255.
-    img1 = torch.from_numpy(img1_raw)[None][None].cuda() / 255.
-
-batch = {'image0': img0, 'image1': img1}
-
-# Inference with different precision modes
-with torch.no_grad():
-    if precision == 'mp':
-        with torch.autocast(enabled=True, device_type='cuda'):
-            matcher(batch)
-    else:
-        matcher(batch)
-    
-    mkpts0 = batch['mkpts0_f'].cpu().numpy()
-    mkpts1 = batch['mkpts1_f'].cpu().numpy()
-    mconf = batch['mconf'].cpu().numpy()
-
-# Post-process confidence scores for 'opt' model
-if model_type == 'opt':
-    mconf = (mconf - min(20.0, mconf.min())) / (max(30.0, mconf.max()) - min(20.0, mconf.min()))
-
-# Visualize matches
-color = cm.jet(mconf)
-text = ['EfficientLoFTR', 'Matches: {}'.format(len(mkpts0))]
-fig = make_matching_figure(img0_raw, img1_raw, mkpts0, mkpts1, color, text=text)
-```
-
-**Configuration Options:**
-- `model_type`: 
-  - `'full'`: Best matching quality
-  - `'opt'`: Best efficiency with minimal quality loss
-- `precision`:
-  - `'fp32'`: Full precision (default)
-  - `'mp'`: Mixed precision for better efficiency
-  - `'fp16'`: Half precision for maximum efficiency (requires modern GPU)
-- **Note**: Our model is trained on MegaDepth and works best for outdoor scenes. There may be a domain gap for indoor environments.
-
-</details>
-
-<details>
-<summary><b>[Using Transformers]</b></summary>
-Note: The default AutoImageProcessor resizes images to a resolution of 480x640 pixels. If you need high-resolution matching, you should modify the default config or refer to basic/advanced usage.
-
-```python
-from transformers import AutoImageProcessor, AutoModel
-import torch
-from PIL import Image
-import requests
-
-# Load example images (same as in the original paper)
-url_image1 = "https://raw.githubusercontent.com/magicleap/SuperGluePretrainedNetwork/refs/heads/master/assets/phototourism_sample_images/united_states_capitol_98169888_3347710852.jpg"
-image1 = Image.open(requests.get(url_image1, stream=True).raw)
-url_image2 = "https://raw.githubusercontent.com/magicleap/SuperGluePretrainedNetwork/refs/heads/master/assets/phototourism_sample_images/united_states_capitol_26757027_6717084061.jpg"
-image2 = Image.open(requests.get(url_image2, stream=True).raw)
-
-images = [image1, image2]
-
-# Load processor and model
-processor = AutoImageProcessor.from_pretrained("zju-community/efficientloftr")
-model = AutoModel.from_pretrained("zju-community/efficientloftr")
-
-# Process images and run inference
-inputs = processor(images, return_tensors="pt")
-with torch.no_grad():
-    outputs = model(**inputs)
-# keypoints = outputs.keypoints        # Keypoints in both images
-# matches = outputs.matches            # Matching indices 
-# matching_scores = outputs.matching_scores  # Confidence scores
-```
-
-
-**Post-process and visualize results:**
-
-```python
-# Post-process to get keypoints and matches in a readable format
-image_sizes = [[(image.height, image.width) for image in images]]
-outputs = processor.post_process_keypoint_matching(outputs, image_sizes, threshold=0.2)
-
-# Print matching results
-for i, output in enumerate(outputs):
-    print(f"Image pair {i}:")
-    print(f"Found {len(output['keypoints0'])} matches")
-    for keypoint0, keypoint1, matching_score in zip(
-            output["keypoints0"], output["keypoints1"], output["matching_scores"]
-    ):
-        print(
-            f"Keypoint {keypoint0.numpy()} ↔ {keypoint1.numpy()} (score: {matching_score:.3f})"
-        )
-
-# Visualize matches
-processor.visualize_keypoint_matching(images, outputs)
-```
-
-For more details, visit the [Hugging Face model card](https://huggingface.co/zju-community/efficientloftr).
-
-</details>
-
-
-## Reproduce the testing results
-You need to first set up the testing subsets of ScanNet and MegaDepth. We create symlinks from the previously downloaded datasets to `data/{{dataset}}/test`.
+To check the installation, run the tests, then a short evaluation that needs the data but no weights and no GPU:
 
 ```shell
-# set up symlinks
-ln -s /path/to/scannet-1500-testset/* /path/to/EfficientLoFTR/data/scannet/test
-ln -s /path/to/megadepth-1500-testset/* /path/to/EfficientLoFTR/data/megadepth/test
+python -m pytest tests
+python scripts/eval_homography.py --method sift --split val --limit 20 --n-boot 0
 ```
-### Inference time
+
+## Usage
+
+### Evaluate
+
 ```shell
-conda activate eloftr
-bash scripts/reproduce_test/indoor_full_time.sh
-bash scripts/reproduce_test/indoor_opt_time.sh
+# official EfficientLoFTR on the validation split
+python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split val
+
+# paired comparison of two stored runs (r5 against r3, seed 1); needs no data, weights or GPU
+python scripts/eval_homography.py --compare results/eloftr_r3_test_4corner/per_warp.csv results/eloftr_r5_test_4corner/per_warp.csv
 ```
 
-### Accuracy
+Each evaluation writes `per_warp.csv` (one row per case) and `summary.json` (metrics, settings, commit and device) to `dump/eval/`, or to the folder given with `--out`. The other methods are `identity`, `xoftr` and `roma`. MINIMA uses `--method eloftr` with its `minima_eloftr.ckpt`, converted as below.
+
+### Fine-tune
+
+Convert the official checkpoint once, then train. This is the `r5` setup; leave out `--augment tone` for `r3`, and use `--seed 2` or `3` for the other seeds.
+
 ```shell
-conda activate eloftr
-bash scripts/reproduce_test/outdoor_full_auc.sh
-bash scripts/reproduce_test/outdoor_opt_auc.sh
-bash scripts/reproduce_test/indoor_full_auc.sh
-bash scripts/reproduce_test/indoor_opt_auc.sh
+python scripts/convert_checkpoint.py weights/eloftr_outdoor.ckpt weights/eloftr_outdoor_state.pt
+
+python scripts/train_homography.py --ckpt weights/eloftr_outdoor_state.pt --out dump/r5 --augment tone --seed 1 --batch-size 4 --steps 5490 --warmup 200 --milestones 1464 2196 2928 3660 4392 --log-every 50 --save-every 183 --keep-every 366
+
+# pick the best checkpoint on the validation split (written to dump/select_r5/chosen.json), then test it
+python scripts/select_checkpoint.py --ckpt-dir dump/r5
+python scripts/eval_homography.py --method eloftr --ckpt dump/r5/step_02928.pt --split test   # use the chosen step
 ```
 
-## Training
+Batch size 4 needs about 8 GB of GPU memory; we trained on Google Colab with the notebooks in [colab/](colab). Running the training command again resumes from the last saved state.
+
+### Demo
+
 ```shell
-conda env create -f environment_training.yaml  # used a different version of pytorch, maybe slightly different from the inference environment
-pip install -r requirements.txt
-conda activate eloftr_training
-bash scripts/reproduce_train/eloftr_outdoor.sh eloftr_outdoor
+python scripts/demo_server.py --ckpt weights/eloftr_outdoor.ckpt   # then open http://127.0.0.1:8765
 ```
 
-## Citation
+A local web page that shows one case going through every step, from the thermal window to the aligned result, drawn from the model's real intermediate outputs. Pick a stored case or upload an aligned RGB–thermal pair. With the official weights, expect most cases to fail; pass your fine-tuned checkpoint to see them align. [docs/setup.md](docs/setup.md#pipeline-demo) also covers the narrated video version.
 
-If you find this code useful for your research, please use the following BibTeX entry.
+## Evaluation protocol
+
+Two problems can make results look better than they are, so the protocol was built to rule them out:
+
+- **Overlapping splits.** MSRS's official test set is every fourth frame of the same recordings as its training set. We use [MFNet](https://www.mi.t.u-tokyo.ac.jp/static/projects/mil_multispectral/)'s split into separate blocks of driving instead, and run only zero-shot methods on the official test set.
+- **Shortcuts in synthetic homographies.** In a first version, the black border of the warped image gave the homography away: a model scored an AUC@10 of 99.3 on validation, and still 12.6 when the thermal content was removed. In a second version, the thermal window was always centred, and the model learned where matches usually are.
+
+In the final protocol, the matcher sees a 384×256 thermal window taken from a random position, with each corner moved at random, against the full 640×480 RGB image. When the window is replaced by plain gray, noise or another scene, the fine-tuned models score 0.00.
+
+| Split | Pairs | Day / night | Warps per pair | Used for |
+|---|---:|---:|---:|---|
+| `train` | 730 | 368 / 362 | new ones at every step | fine-tuning |
+| `val` | 344 | 163 / 181 | 3 | choosing checkpoints and settings |
+| `test` | 370 | 184 / 186 | 5 | final results |
+| `official_test` | 361 | 179 / 182 | 5 | zero-shot methods only |
+
+Details: [protocol](docs/protocol.md) · [split leakage](docs/split_leakage.md) · [alignment of the MSRS cameras](docs/msrs_alignment.md)
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| [`scripts/`](scripts) | evaluation, training, timing, checks, data preparation and demos |
+| [`src/`](src) | EfficientLoFTR's model and training code, with homography supervision and the MSRS dataset added |
+| [`data/msrs/`](data/msrs) | split files, day/night labels and the stored homographies |
+| [`results/`](results) | one folder per evaluation run, `runs.csv` and the timing files |
+| [`docs/`](docs) | setup, protocol, results and data analysis |
+| [`colab/`](colab) | training notebooks |
+| [`tests/`](tests) | unit tests for the warps, the supervision, the dataset and the metrics |
+
+The other files come from upstream. For the original project, including its training on MegaDepth and its tests on ScanNet and MegaDepth, see the [upstream README](https://github.com/zju3dv/EfficientLoFTR/blob/ffd4a46/README.md).
+
+## Limitations
+
+- The homographies are synthetic. They measure how well a known distortion of an aligned pair is recovered, not the correction of real camera drift, and a homography cannot model the parallax of nearby objects.
+- All images come from one dataset and one camera rig. Other datasets were not tested.
+- The two MSRS cameras have a fixed offset of about 3 px (about 4.5 px at the image corners), so differences between small errors should be read with care.
+- Times were measured on a laptop GPU, not on embedded hardware.
+
+## Licence and credits
+
+The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The MSRS dataset (apart from the example images in the figure above) and the pretrained weights are not included; their authors' terms apply.
+
+We thank the authors of [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR), [MSRS](https://github.com/Linfeng-Tang/MSRS) and MFNet, on which it is built, [MINIMA](https://github.com/LSXI7/MINIMA), [XoFTR](https://github.com/OnderT/XoFTR) and [RoMa](https://github.com/Parskatt/RoMa) for their code, weights and data. If you use this repository, please cite EfficientLoFTR and MSRS:
 
 ```bibtex
 @inproceedings{wang2024eloftr,
@@ -266,5 +156,14 @@ If you find this code useful for your research, please use the following BibTeX 
   author={Wang, Yifan and He, Xingyi and Peng, Sida and Tan, Dongli and Zhou, Xiaowei},
   booktitle={CVPR},
   year={2024}
+}
+
+@article{tang2022piafusion,
+  title={{PIAFusion}: A progressive infrared and visible image fusion network based on illumination aware},
+  author={Tang, Linfeng and Yuan, Jiteng and Zhang, Hao and Jiang, Xingyu and Ma, Jiayi},
+  journal={Information Fusion},
+  volume={83--84},
+  pages={79--92},
+  year={2022}
 }
 ```
