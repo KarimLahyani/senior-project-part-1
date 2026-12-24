@@ -1,6 +1,7 @@
 run,method,checkpoint,split,protocol,image1,inference,n_cases,auc5,auc10,auc20,median_error,window_auc10,mean_matches,git_commit,note
 eloftr_official_official_test_4corner,eloftr,eloftr_outdoor.ckpt,official_test,4corner,384x256,"usac_accurate 2px, thr 0.05",1805,0.03,0.09,1.56,113.30,2.30,409.4,e1e18fd,
 eloftr_official_official_test_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,official_test,4corner,384x256,"ransac 3px, thr 0.2",1805,0.00,0.09,1.52,122.58,2.32,133.5,e1e18fd,earlier settings
+eloftr_official_roadscene_4corner,eloftr,eloftr_outdoor.ckpt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.24,2.80,10.58,49.73,14.14,473.2,4d0b604+dirty,"roadscene check, added after the test plan"
 eloftr_official_test_4corner,eloftr,eloftr_outdoor.ckpt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,0.00,0.08,0.96,116.07,1.31,393.0,e1e18fd,
 eloftr_official_test_4corner_ransac3,eloftr,eloftr_outdoor.ckpt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,0.00,0.03,0.81,129.41,1.27,125.6,e1e18fd,earlier settings
 eloftr_official_val,eloftr,eloftr_outdoor.ckpt,val,centred,320x224,"ransac 3px, thr 0.2",344,0.00,0.15,1.28,224.99,,95.5,79c7562,
@@ -10,10 +11,13 @@ eloftr_official_val_full,eloftr,eloftr_outdoor.ckpt,val,full-canvas,full,"ransac
 eloftr_r2_val,eloftr,step_02928.pt,val,centred,320x224,"ransac 3px, thr 0.2",344,27.07,42.95,61.12,5.19,,594.8,d162e56,"fine-tuned run r2 (border-free window), val-best of 15 checkpoints; inflated by the window-position shortcut, 1.67 under the 4corner protocol"
 eloftr_r2_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.57,1.67,5.13,65.73,5.49,750.5,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
 eloftr_r2_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.32,1.20,3.62,76.08,4.38,393.8,8236eef,"fine-tuned run r2, checkpoint chosen under the centred protocol"
+eloftr_r3_roadscene_4corner,eloftr,step_03294.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.05,0.37,2.61,60.07,4.89,503.7,4d0b604+dirty,"roadscene check, added after the test plan"
+eloftr_r3_seed2_roadscene_4corner,eloftr,step_01830.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.06,0.23,2.42,58.17,5.06,397.7,4d0b604+dirty,"roadscene check, added after the test plan"
 eloftr_r3_seed2_test_4corner,eloftr,step_01830.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,23.37,47.91,68.46,4.32,77.00,845.0,e1e18fd,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830)"
 eloftr_r3_seed2_test_4corner_ransac3,eloftr,step_01830.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,8.20,24.32,46.05,9.22,60.45,566.2,e1e18fd,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830); earlier settings"
 eloftr_r3_seed2_val_4corner,eloftr,step_01830.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,21.96,43.70,63.97,4.75,71.30,803.3,761f397,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830)"
 eloftr_r3_seed2_val_4corner_ransac3,eloftr,step_01830.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,7.42,21.90,41.94,10.79,53.94,514.9,761f397,"fine-tuned run r3_seed2 (no augmentation, seed 2), checkpoint chosen on val (step 1830); earlier settings"
+eloftr_r3_seed3_roadscene_4corner,eloftr,step_02196.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.00,0.14,2.74,55.53,5.72,463.7,4d0b604+dirty,"roadscene check, added after the test plan"
 eloftr_r3_seed3_test_4corner,eloftr,step_02196.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,20.04,43.59,64.24,4.81,74.20,847.5,e1e18fd,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196)"
 eloftr_r3_seed3_test_4corner_ransac3,eloftr,step_02196.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,8.81,25.93,47.63,8.62,61.57,575.7,e1e18fd,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
 eloftr_r3_seed3_val_4corner,eloftr,step_02196.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,20.41,41.76,61.78,5.16,70.00,811.9,761f397,"fine-tuned run r3_seed3 (no augmentation, seed 3), checkpoint chosen on val (step 2196)"
@@ -24,24 +28,32 @@ eloftr_r3_val_4corner,eloftr,step_03294.pt,val,4corner,384x256,"usac_accurate 2p
 eloftr_r3_val_4corner_ransac3,eloftr,step_03294.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,8.31,23.89,44.91,9.55,57.32,625.6,e1d103f,"fine-tuned run r3, checkpoint chosen on val (step 3294); earlier settings"
 eloftr_r4_val_4corner,eloftr,step_05490.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,2.70,12.66,31.31,14.59,41.52,830.2,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490)"
 eloftr_r4_val_4corner_ransac3,eloftr,step_05490.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.87,5.83,21.08,19.39,32.81,540.7,fadeb8b,"fine-tuned run r4 (photometric augmentation), checkpoint chosen on val (step 5490); earlier settings"
+eloftr_r5_roadscene_4corner,eloftr,step_02928.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.05,0.27,1.97,71.13,4.04,445.7,4d0b604+dirty,"roadscene check, added after the test plan"
+eloftr_r5_seed2_roadscene_4corner,eloftr,step_03294.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.05,0.33,2.91,59.58,5.54,536.6,4d0b604+dirty,"roadscene check, added after the test plan"
 eloftr_r5_seed2_test_4corner,eloftr,step_03294.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,26.01,50.72,70.52,4.01,79.67,916.6,e1e18fd,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294)"
 eloftr_r5_seed2_test_4corner_ransac3,eloftr,step_03294.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,7.95,25.96,49.24,8.25,64.43,689.7,e1e18fd,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294); earlier settings"
+eloftr_r5_seed2_train_4corner,eloftr,step_03294.pt,train,4corner,384x256,"usac_accurate 2px, thr 0.05",2190,37.11,62.69,79.82,3.01,86.94,991.7,4d0b604+dirty,"train check, added after the test plan"
 eloftr_r5_seed2_val_4corner,eloftr,step_03294.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,22.50,44.50,64.41,4.69,72.27,884.0,761f397,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294)"
 eloftr_r5_seed2_val_4corner_ransac3,eloftr,step_03294.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,7.18,21.51,42.64,10.37,56.50,639.7,761f397,"fine-tuned run r5_seed2 (tone augmentation, seed 2), checkpoint chosen on val (step 3294); earlier settings"
+eloftr_r5_seed3_roadscene_4corner,eloftr,step_02196.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.06,0.32,3.35,53.17,6.57,513.1,4d0b604+dirty,"roadscene check, added after the test plan"
 eloftr_r5_seed3_test_4corner,eloftr,step_02196.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,27.48,53.39,72.59,3.73,80.64,846.6,e1e18fd,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196)"
 eloftr_r5_seed3_test_4corner_ransac3,eloftr,step_02196.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,12.77,33.24,55.67,6.73,68.17,568.4,e1e18fd,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
+eloftr_r5_seed3_train_4corner,eloftr,step_02196.pt,train,4corner,384x256,"usac_accurate 2px, thr 0.05",2190,37.58,63.19,79.84,2.93,85.70,906.2,4d0b604+dirty,"train check, added after the test plan"
 eloftr_r5_seed3_val_4corner,eloftr,step_02196.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,25.51,48.57,68.30,4.15,74.83,807.4,761f397,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196)"
 eloftr_r5_seed3_val_4corner_ransac3,eloftr,step_02196.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,12.75,30.51,50.46,7.62,61.24,519.3,761f397,"fine-tuned run r5_seed3 (tone augmentation, seed 3), checkpoint chosen on val (step 2196); earlier settings"
 eloftr_r5_test_4corner,eloftr,step_02928.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,27.71,52.60,71.64,3.80,79.78,895.0,e1e18fd,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928)"
 eloftr_r5_test_4corner_ransac3,eloftr,step_02928.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,12.01,31.18,53.54,7.28,66.90,638.4,e1e18fd,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928); earlier settings"
+eloftr_r5_train_4corner,eloftr,step_02928.pt,train,4corner,384x256,"usac_accurate 2px, thr 0.05",2190,41.55,66.46,82.19,2.68,88.30,965.7,4d0b604+dirty,"train check, added after the test plan"
 eloftr_r5_val_4corner,eloftr,step_02928.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,26.21,48.55,67.68,4.10,74.23,855.3,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928)"
 eloftr_r5_val_4corner_ransac3,eloftr,step_02928.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,11.83,29.45,50.73,7.96,61.45,584.8,acfe400,"fine-tuned run r5 (tone augmentation), checkpoint chosen on val (step 2928); earlier settings"
 identity_official_test_4corner,identity,,official_test,4corner,384x256,,1805,0.00,0.00,0.00,193.28,0.00,0.0,e1e18fd,
+identity_roadscene_4corner,identity,,roadscene,4corner,384x256,,1105,0.00,0.00,0.00,194.18,0.00,0.0,4d0b604+dirty,"roadscene check, added after the test plan"
 identity_test_4corner,identity,,test,4corner,384x256,,1850,0.00,0.00,0.00,193.95,0.00,0.0,e1e18fd,
 identity_val,identity,,val,centred,320x224,,344,0.00,0.00,0.00,217.73,,0.0,79c7562,
 identity_val_4corner,identity,,val,4corner,384x256,,1032,0.00,0.00,0.00,189.16,0.00,0.0,8236eef,
 minima_eloftr_official_test_4corner,eloftr,minima_eloftr_state.pt,official_test,4corner,384x256,"usac_accurate 2px, thr 0.05",1805,0.00,0.13,4.09,39.89,6.41,494.7,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
 minima_eloftr_official_test_4corner_ransac3,eloftr,minima_eloftr_state.pt,official_test,4corner,384x256,"ransac 3px, thr 0.2",1805,0.00,0.09,2.68,49.66,4.25,221.3,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
+minima_eloftr_roadscene_4corner,eloftr,minima_eloftr_state.pt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.05",1105,0.27,3.36,16.13,25.81,23.40,591.5,4d0b604+dirty,"roadscene check, added after the test plan"
 minima_eloftr_test_4corner,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"usac_accurate 2px, thr 0.05",1850,0.03,0.16,3.78,38.67,5.36,497.5,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
 minima_eloftr_test_4corner_ransac3,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,0.00,0.11,2.42,47.53,3.68,227.1,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
 minima_eloftr_val_4corner,eloftr,minima_eloftr_state.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.00,0.11,4.53,41.32,6.27,469.8,f4d3810,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
@@ -51,6 +63,7 @@ roma_test_4corner,roma,roma_outdoor.pth,test,4corner,384x256,usac_accurate 2px,1
 roma_val_4corner,roma,roma_outdoor.pth,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.18,6.51,32.24,8.28,10000.0,e520348,"RoMa outdoor zero-shot, own defaults; added after the test plan at the supervisor's request; RTX 4060 Laptop"
 sift_official_test_4corner,sift,,official_test,4corner,384x256,usac_accurate 2px,1805,0.00,0.00,0.00,433.22,0.00,51.9,e1e18fd,
 sift_official_test_4corner_ransac3,sift,,official_test,4corner,384x256,ransac 3px,1805,0.00,0.00,0.00,431.80,0.00,51.9,e1e18fd,earlier settings
+sift_roadscene_4corner,sift,,roadscene,4corner,384x256,usac_accurate 2px,1105,0.05,0.12,0.35,461.05,0.54,22.2,4d0b604+dirty,"roadscene check, added after the test plan"
 sift_test_4corner,sift,,test,4corner,384x256,usac_accurate 2px,1850,0.00,0.00,0.00,434.23,0.00,63.1,e1e18fd,
 sift_test_4corner_ransac3,sift,,test,4corner,384x256,ransac 3px,1850,0.00,0.00,0.00,435.17,0.00,63.1,e1e18fd,earlier settings
 sift_val,sift,,val,centred,320x224,ransac 3px,344,0.00,0.00,0.00,417.62,,51.4,79c7562,
@@ -58,6 +71,7 @@ sift_val_4corner,sift,,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.00,0.00
 sift_val_4corner_ransac3,sift,,val,4corner,384x256,ransac 3px,1032,0.00,0.00,0.00,433.15,0.00,49.8,8236eef,
 xoftr_official_test_4corner,xoftr,weights_xoftr_640.ckpt,official_test,4corner,384x256,"usac_accurate 2px, thr 0.3",1805,0.00,0.20,6.29,38.36,8.18,401.9,b0b4470,"XoFTR, zero-shot (weights_xoftr_640.ckpt from the XoFTR release)"
 xoftr_official_test_4corner_ransac3,xoftr,weights_xoftr_640.ckpt,official_test,4corner,384x256,"ransac 3px, thr 0.3",1805,0.00,0.10,4.98,43.48,7.03,401.9,b0b4470,"XoFTR, zero-shot (weights_xoftr_640.ckpt from the XoFTR release)"
+xoftr_roadscene_4corner,xoftr,weights_xoftr_640.ckpt,roadscene,4corner,384x256,"usac_accurate 2px, thr 0.3",1105,0.53,8.16,24.56,19.71,30.27,497.3,4d0b604+dirty,"roadscene check, added after the test plan"
 xoftr_test_4corner,xoftr,weights_xoftr_640.ckpt,test,4corner,384x256,"usac_accurate 2px, thr 0.3",1850,0.00,0.26,7.79,33.32,9.65,452.0,b0b4470,"XoFTR, zero-shot (weights_xoftr_640.ckpt from the XoFTR release)"
 xoftr_test_4corner_ransac3,xoftr,weights_xoftr_640.ckpt,test,4corner,384x256,"ransac 3px, thr 0.3",1850,0.00,0.23,6.94,36.17,8.79,452.0,b0b4470,"XoFTR, zero-shot (weights_xoftr_640.ckpt from the XoFTR release)"
 xoftr_val_4corner,xoftr,weights_xoftr_640.ckpt,val,4corner,384x256,"usac_accurate 2px, thr 0.3",1032,0.00,0.27,5.61,47.77,6.97,346.0,b0b4470,"XoFTR, zero-shot (weights_xoftr_640.ckpt from the XoFTR release)"

@@ -63,3 +63,29 @@ python scripts/eval_homography.py --compare results/eloftr_r3_test_4corner/per_w
 | XoFTR | 0.20 | 6.29 | 38.4 |
 
 These are window warps. They are not comparable with numbers published on full-canvas warps of the same 361 pairs (e.g. XoFTR++).
+
+## RoadScene (second dataset)
+
+A check for overfitting, added after the test plan above and run once with the same fixed settings. [RoadScene](https://github.com/hanna-xu/RoadScene) has 221 aligned RGB-thermal road pairs that were never used for training or for choosing checkpoints or settings; 5 warps each (seed 3) give 1,105 cases. Each pair is cut to a centred 4:3 region and resized to 640×480 (`scripts/prepare_roadscene.py`), which enlarges the thermal images (median 1.6×). There are no day/night labels.
+
+| | AUC@5 | AUC@10 | AUC@20 | success@10 | median (px) |
+|---|---:|---:|---:|---:|---:|
+| Identity | 0.00 | 0.00 | 0.00 | 0.0 | 194.2 |
+| SIFT | 0.05 | 0.12 | 0.35 | 0.3 | 461.0 |
+| Official ELoFTR | 0.24 | 2.80 | 10.58 | 9.8 | 49.7 |
+| MINIMA-ELoFTR | 0.27 | 3.36 | 16.13 | 13.2 | 25.8 |
+| XoFTR | 0.53 | 8.16 | 24.56 | 27.3 | 19.7 |
+| r3 | 0.04 ± 0.03 | 0.25 ± 0.12 | 2.59 ± 0.16 | 1.0 ± 0.4 | 57.9 ± 2.3 |
+| r5 | 0.05 ± 0.00 | 0.31 ± 0.03 | 2.74 ± 0.70 | 1.2 ± 0.4 | 61.3 ± 9.1 |
+
+- **The fine-tuned models do not transfer.** Both score below the official weights they started from. For r5 seed 2, the best r5 seed here, the AUC@10 difference from official ELoFTR is −2.46 points (95% CI [−3.50, −1.52], paired bootstrap over pairs).
+- **It is not caused by the enlarged images alone:** without the 25 pairs enlarged more than 2×, AUC@10 is 3.11 (official ELoFTR), 3.69 (MINIMA-ELoFTR), 8.92 (XoFTR) and 0.31 to 0.37 (r5 seeds).
+- **Training pairs:** on the 730 MSRS training pairs (3 warps each, 2,190 cases), r5 gets AUC@10 64.11 ± 2.04, against 47.21 on val and 52.24 on the block test. Part of the fit is specific to the training images, but the large loss appears only when the dataset changes.
+
+Run folders: `results/<row>_roadscene_4corner` and `results/eloftr_r5*_train_4corner`.
+
+```
+git clone https://github.com/hanna-xu/RoadScene data/roadscene/original
+python scripts/prepare_roadscene.py
+python scripts/eval_homography.py --method eloftr --ckpt weights/eloftr_outdoor.ckpt --split roadscene --data data/roadscene
+```

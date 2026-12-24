@@ -31,6 +31,8 @@ Test set: 370 image pairs, each with 5 random homographies (1,850 cases), from s
 
 <p align="center"><img src="assets/speed_accuracy.png" width="640" alt="AUC@10 against time per pair: only the two fine-tuned models are both accurate and fast"></p>
 
+**On another dataset the fine-tuning does not carry over.** On [RoadScene](https://github.com/hanna-xu/RoadScene) (221 pairs, 1,105 cases, never used for training), `r5` scores an AUC@10 of 0.31 ± 0.03, below the official weights it started from (2.80) and XoFTR (8.16). The gains above hold for unseen MSRS recordings, not for RGB-thermal images in general ([details](docs/results.md#roadscene-second-dataset)).
+
 More: [per-seed results, confidence intervals and the day/night breakdown](docs/results.md), [all runs in one table](results/runs.csv), [timing files](results/timing).
 
 ## Setup
@@ -120,6 +122,7 @@ In the final protocol, the matcher sees a 384×256 thermal window taken from a r
 | `val` | 344 | 163 / 181 | 3 | choosing checkpoints and settings |
 | `test` | 370 | 184 / 186 | 5 | final results |
 | `official_test` | 361 | 179 / 182 | 5 | zero-shot methods only |
+| `roadscene` | 221 | no labels | 5 | check on a second dataset |
 
 Details: [protocol](docs/protocol.md) · [split leakage](docs/split_leakage.md) · [alignment of the MSRS cameras](docs/msrs_alignment.md)
 
@@ -129,7 +132,7 @@ Details: [protocol](docs/protocol.md) · [split leakage](docs/split_leakage.md) 
 |---|---|
 | [`scripts/`](scripts) | evaluation, training, timing, checks, data preparation and demos |
 | [`src/`](src) | EfficientLoFTR's model and training code, with homography supervision and the MSRS dataset added |
-| [`data/msrs/`](data/msrs) | split files, day/night labels and the stored homographies |
+| [`data/msrs/`](data/msrs), [`data/roadscene/`](data/roadscene) | split files, stored homographies and, for MSRS, day/night labels |
 | [`results/`](results) | one folder per evaluation run, `runs.csv` and the timing files |
 | [`docs/`](docs) | setup, protocol, results and data analysis |
 | [`colab/`](colab) | training notebooks |
@@ -140,15 +143,15 @@ The other files come from upstream. For the original project, including its trai
 ## Limitations
 
 - The homographies are synthetic. They measure how well a known distortion of an aligned pair is recovered, not the correction of real camera drift, and a homography cannot model the parallax of nearby objects.
-- All images come from one dataset and one camera rig. Other datasets were not tested.
+- The model was trained on one dataset and one camera rig, and it fails on RoadScene, the only other dataset tested.
 - The two MSRS cameras have a fixed offset of about 3 px (about 4.5 px at the image corners), so differences between small errors should be read with care.
 - Times were measured on a laptop GPU, not on embedded hardware.
 
 ## Licence and credits
 
-The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The MSRS dataset (apart from the example images in the figure above) and the pretrained weights are not included; their authors' terms apply.
+The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The datasets (apart from the MSRS example images in the figure above) and the pretrained weights are not included; their authors' terms apply.
 
-We thank the authors of [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR), [MSRS](https://github.com/Linfeng-Tang/MSRS) and MFNet, on which it is built, [MINIMA](https://github.com/LSXI7/MINIMA), [XoFTR](https://github.com/OnderT/XoFTR) and [RoMa](https://github.com/Parskatt/RoMa) for their code, weights and data. If you use this repository, please cite EfficientLoFTR and MSRS:
+We thank the authors of [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR), [MSRS](https://github.com/Linfeng-Tang/MSRS) and MFNet, on which it is built, [MINIMA](https://github.com/LSXI7/MINIMA), [XoFTR](https://github.com/OnderT/XoFTR) and [RoMa](https://github.com/Parskatt/RoMa) for their code, weights and data, and the authors of [RoadScene](https://github.com/hanna-xu/RoadScene) (Xu et al., *U2Fusion*, IEEE TPAMI, 2020) for the second test set. If you use this repository, please cite EfficientLoFTR and MSRS:
 
 ```bibtex
 @inproceedings{wang2024eloftr,

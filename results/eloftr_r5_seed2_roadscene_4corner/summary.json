@@ -1,0 +1,118 @@
+{
+ "method": "eloftr",
+ "ckpt": "weights/r5_seed2/step_03294.pt",
+ "split": "roadscene",
+ "note": "roadscene check, added after the test plan",
+ "git_commit": "4d0b604+dirty",
+ "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+ "n_pairs": 221,
+ "n_warps": 5,
+ "limit": null,
+ "image1_wh": [
+  384,
+  256
+ ],
+ "image1": "border-free window at a random position",
+ "warps": {
+  "seed": 3,
+  "n_warps": 5,
+  "rho": 48,
+  "margin": 66,
+  "min_corner_w": 0.2,
+  "crop_wh": [
+   384,
+   256
+  ]
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999,
+  "rng_seed": 0
+ },
+ "coarse_thr": 0.05,
+ "corners": [
+  [
+   0.0,
+   0.0
+  ],
+  [
+   639.0,
+   0.0
+  ],
+  [
+   0.0,
+   479.0
+  ],
+  [
+   639.0,
+   479.0
+  ]
+ ],
+ "n_boot": 10000,
+ "bootstrap_seed": 0,
+ "ms_match_median": 108.15570002887398,
+ "note_ms": "matcher only, one pass per case, not the timing protocol",
+ "seconds_total": 179.9810510999523,
+ "deterministic_cuda": true,
+ "note_null": "null = infinite or undefined (e.g. median error when most cases fail)",
+ "metrics": {
+  "all": {
+   "auc3": 0.0,
+   "auc5": 0.0005218930414897296,
+   "auc10": 0.0033206246755600904,
+   "auc20": 0.029090821208658513,
+   "success3": 0.0,
+   "success5": 0.0018099547511312218,
+   "success10": 0.014479638009049774,
+   "median_error": 59.57668644307692,
+   "n_estimated": 1105,
+   "mean_error_estimated": 186.0563803281294,
+   "n": 1105,
+   "mean_matches": 536.6126696832579,
+   "mean_inlier_ratio": 0.16720047827586124,
+   "n_pairs": 221,
+   "window": {
+    "auc3": 0.0,
+    "auc5": 0.004637367397042418,
+    "auc10": 0.05538730743908218,
+    "auc20": 0.22315379119958995,
+    "success3": 0.0,
+    "success5": 0.028054298642533938,
+    "success10": 0.20271493212669683,
+    "median_error": 18.506998659510817
+   },
+   "ci95": {
+    "auc3": [
+     0.0,
+     0.0
+    ],
+    "auc5": [
+     0.0,
+     0.0006607017489035778
+    ],
+    "auc10": [
+     0.0015186949382610397,
+     0.0055928746848204446
+    ],
+    "auc20": [
+     0.02165563314338042,
+     0.036859274988801774
+    ],
+    "success3": [
+     0.0,
+     0.0
+    ],
+    "success5": [
+     0.0,
+     0.004524886877828055
+    ],
+    "success10": [
+     0.007239819004524887,
+     0.02262443438914027
+    ]
+   }
+  }
+ }
+}
