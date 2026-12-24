@@ -15,3 +15,5 @@ dump/
 # local data and environment
 data/msrs/raw/
 .venv/
+data/roadscene/original/
+data/roadscene/raw/

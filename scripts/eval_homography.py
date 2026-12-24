@@ -152,7 +152,7 @@ def group_by_pair(rows):
 def summarise(rows, n_boot, seed):
     if not rows:
         raise ValueError('no cases to summarise')
-    labels = {r['day_night'] for r in rows} - {'D', 'N'}
+    labels = {r['day_night'] for r in rows} - {'D', 'N', ''}  # '' = no label
     if labels:
         raise ValueError(f'unknown day_night labels: {sorted(labels)}')
     out = {}
@@ -502,7 +502,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--method', choices=sorted(MATCHERS))
     parser.add_argument('--ckpt', help='weights for learned methods')
-    parser.add_argument('--split', default='val', choices=['val', 'test', 'official_test'])
+    parser.add_argument('--split', default='val', choices=['val', 'test', 'official_test', 'roadscene', 'train'],
+                        help="roadscene needs --data data/roadscene; train scores the training pairs with fixed warps")
     parser.add_argument('--data', type=Path, default=Path('data/msrs'))
     parser.add_argument('--out', type=Path, help='default: dump/eval/<method>_<split>[_<tag>]')
     parser.add_argument('--tag', help='added to the default output folder name')
@@ -543,6 +544,7 @@ def main():
 
     from src.datasets.msrs_homography import MSRSHomographyDataset
     dataset = MSRSHomographyDataset(args.data, split=args.split,
+                                    warps=args.data / f'{args.split}_warps.json',
                                     **({'crop': None} if args.full_canvas else {}))
     canvas = 'full' if args.full_canvas else None
     warps_doc = json.loads((args.data / f'{args.split}_warps.json').read_text())

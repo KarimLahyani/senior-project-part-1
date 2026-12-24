@@ -35,7 +35,7 @@ from torch.utils.data import Dataset
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.match_pairs import H_IMG, W, warp_points  # noqa: E402
 
-SPLITS = ('train', 'val', 'test', 'official_test')
+SPLITS = ('train', 'val', 'test', 'official_test', 'roadscene')
 MSRS_FOLDERS = ('train', 'test')  # MSRS's own folders under raw/
 CROP_WH = (384, 256)  # sides divisible by 32 for ELoFTR
 RHO_TRAIN = 64        # max corner move in px, training
@@ -168,7 +168,8 @@ class MSRSHomographyDataset(Dataset):
         """
         Args:
             root: folder with raw/, splits/ and the *_warps.json files.
-            split: 'train', 'val', 'test' or 'official_test'.
+            split: 'train', 'val', 'test', 'official_test' or 'roadscene' (root data/roadscene,
+                scripts/prepare_roadscene.py).
             warps: path to a warps JSON (scripts/make_warps.py). Default: none for train (a
                 new warp per sample), <root>/<split>_warps.json for the others.
             crop: (w, h) of the window, or None for the full 640x480 canvas with black
@@ -275,7 +276,7 @@ class MSRSHomographyDataset(Dataset):
             'scale1': torch.ones(2),
             'dataset_name': 'MSRS',
             'split': self.split,
-            'day_night': Path(name).stem[-1],
+            'day_night': Path(name).stem[-1] if self.split != 'roadscene' else '',  # no labels
             'pair_id': idx,
             'warp_id': warp_id,
             'pair_names': (f'vi/{name}', f'ir/{name}'),
