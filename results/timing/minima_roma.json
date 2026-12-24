@@ -1,0 +1,58 @@
+{
+ "name": "minima_roma",
+ "method": "roma",
+ "ckpt": "weights/roma/minima_roma.pth",
+ "split": "test",
+ "n_cases": 200,
+ "warmup": 50,
+ "batch": 1,
+ "image0_hw": [
+  480,
+  640
+ ],
+ "image1_hw": [
+  256,
+  384
+ ],
+ "git_commit": "4d0b604+dirty",
+ "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+ "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+ "on_ac": true,
+ "power_plan": "HP Recommended",
+ "precision": "FP16 autocast (upstream default); includes its own resizing and normalisation on the CPU",
+ "deterministic_cuda": true,
+ "versions": {
+  "torch": "2.0.0+cu118",
+  "opencv": "4.8.1"
+ },
+ "ransac": {
+  "method": "usac_accurate",
+  "ransacReprojThreshold": 2.0,
+  "maxIters": 10000,
+  "confidence": 0.99999
+ },
+ "coarse_thr": null,
+ "roma": {
+  "coarse_res": 560,
+  "upsample_res": 864,
+  "sample_thresh": 0.05,
+  "sample_mode": "threshold_balanced",
+  "num_samples": 10000,
+  "amp": "float16",
+  "code_commit": "77f8d68",
+  "dinov2": "dinov2_vitl14_pretrain.pth",
+  "kde": "computed in row blocks of 4096 (same values, less memory)"
+ },
+ "matcher_ms": {
+  "median": 2768.0799560546875,
+  "p10": 2726.1695068359377,
+  "p90": 3094.4937255859377
+ },
+ "end_to_end_ms": {
+  "median": 4094.433750025928,
+  "p10": 3340.458560048137,
+  "p90": 4776.047710014973
+ },
+ "mean_matches": 10000.0,
+ "clock": "CUDA events (matcher, GPU methods); wall clock after synchronize (end-to-end, SIFT)"
+}
