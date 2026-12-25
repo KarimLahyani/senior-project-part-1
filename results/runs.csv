@@ -58,7 +58,12 @@ minima_eloftr_test_4corner,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"u
 minima_eloftr_test_4corner_ransac3,eloftr,minima_eloftr_state.pt,test,4corner,384x256,"ransac 3px, thr 0.2",1850,0.00,0.11,2.42,47.53,3.68,227.1,e1e18fd,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
 minima_eloftr_val_4corner,eloftr,minima_eloftr_state.pt,val,4corner,384x256,"usac_accurate 2px, thr 0.05",1032,0.00,0.11,4.53,41.32,6.27,469.8,f4d3810,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release)"
 minima_eloftr_val_4corner_ransac3,eloftr,minima_eloftr_state.pt,val,4corner,384x256,"ransac 3px, thr 0.2",1032,0.00,0.10,2.90,53.39,4.07,205.0,f4d3810,"MINIMA-ELoFTR, zero-shot (minima_eloftr.ckpt from the MINIMA release); earlier settings"
+minima_roma_official_test_4corner,roma,minima_roma.pth,official_test,4corner,384x256,usac_accurate 2px,1805,0.00,0.54,13.67,20.25,15.90,10000.0,4d0b604,"MINIMA-RoMa zero-shot, own defaults"
+minima_roma_roadscene_4corner,roma,minima_roma.pth,roadscene,4corner,384x256,usac_accurate 2px,1105,0.73,10.69,33.52,12.62,43.27,10000.0,e1fcaa6+dirty,"MINIMA-RoMa zero-shot, own defaults"
+minima_roma_test_4corner,roma,minima_roma.pth,test,4corner,384x256,usac_accurate 2px,1850,0.00,0.50,15.96,18.41,17.42,10000.0,4d0b604,"MINIMA-RoMa zero-shot, own defaults"
+minima_roma_val_4corner,roma,minima_roma.pth,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.46,13.23,20.63,15.81,10000.0,4d0b604,"MINIMA-RoMa zero-shot, own defaults"
 roma_official_test_4corner,roma,roma_outdoor.pth,official_test,4corner,384x256,usac_accurate 2px,1805,0.00,0.22,7.30,28.83,8.58,10000.0,076bf59,"RoMa outdoor zero-shot, own defaults; added after the test plan at the supervisor's request; RTX 4060 Laptop"
+roma_roadscene_4corner,roma,roma_outdoor.pth,roadscene,4corner,384x256,usac_accurate 2px,1105,0.40,5.76,23.23,18.08,32.75,10000.0,e1fcaa6+dirty,"RoMa zero-shot, own defaults"
 roma_test_4corner,roma,roma_outdoor.pth,test,4corner,384x256,usac_accurate 2px,1850,0.00,0.15,7.61,26.90,8.67,10000.0,076bf59,"RoMa outdoor zero-shot, own defaults; added after the test plan at the supervisor's request; RTX 4060 Laptop"
 roma_val_4corner,roma,roma_outdoor.pth,val,4corner,384x256,usac_accurate 2px,1032,0.00,0.18,6.51,32.24,8.28,10000.0,e520348,"RoMa outdoor zero-shot, own defaults; added after the test plan at the supervisor's request; RTX 4060 Laptop"
 sift_official_test_4corner,sift,,official_test,4corner,384x256,usac_accurate 2px,1805,0.00,0.00,0.00,433.22,0.00,51.9,e1e18fd,
