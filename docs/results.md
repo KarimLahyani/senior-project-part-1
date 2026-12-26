@@ -15,10 +15,14 @@ Run once, following the test plan in `docs/protocol.md` (section Test). Nothing 
 | Official ELoFTR | 0.00 | 0.00 | 0.08 | 0.96 | 0.4 | 116.1 |
 | MINIMA-ELoFTR | 0.00 | 0.03 | 0.16 | 3.78 | 0.8 | 38.7 |
 | XoFTR | 0.00 | 0.00 | 0.26 | 7.79 | 2.2 | 33.3 |
+| RoMa\* | 0.00 | 0.00 | 0.15 | 7.61 | 1.6 | 26.9 |
+| MINIMA-RoMa\* | 0.00 | 0.00 | 0.50 | 15.96 | 4.2 | 18.4 |
 | r3 | 7.98 ± 0.83 | 21.41 ± 1.74 | 45.46 ± 2.22 | 66.09 ± 2.16 | 79.2 ± 2.5 | 4.65 ± 0.28 |
 | r5 | **10.91 ± 0.59** | **27.07 ± 0.92** | **52.24 ± 1.37** | **71.58 ± 1.04** | **85.0 ± 0.8** | **3.85 ± 0.14** |
 
-The XoFTR row was run on an RTX 4060 laptop GPU, every other row on the RTX 3060 (`device` in `summary.json`). These are accuracy numbers only; timing is measured separately.
+\*Added after the test plan, with the same estimator settings. RoMa and MINIMA-RoMa are the same network with different weights; they use RoMa's own defaults and sample 10,000 matches per case.
+
+The XoFTR, RoMa and MINIMA-RoMa rows were run on an RTX 4060 laptop GPU, every other row on the RTX 3060 (`device` in `summary.json`). These are accuracy numbers only; timing is measured separately.
 
 **Table 2. AUC@10 per seed.** 95% CIs are a bootstrap over pairs: they cover the test cases for one trained model, not training randomness. The gap between seeds covers training randomness. r5 − r3 is a paired bootstrap on the same 1,850 cases.
 
@@ -38,11 +42,13 @@ The XoFTR row was run on an RTX 4060 laptop GPU, every other row on the RTX 3060
 | Official ELoFTR | 0.16 | 0.06 | −0.1 | 1.31 | 0.0 | 0.0 | 0.03 | 393 |
 | MINIMA-ELoFTR | 0.21 | 0.16 | −0.1 | 5.36 | 0.0 | 0.1 | 0.11 | 498 |
 | XoFTR | 0.45 | 0.14 | −0.3 | 9.65 | 0.0 | 0.0 | 0.23 | 452 |
+| RoMa | 0.22 | 0.13 | −0.1 | 8.67 | 0.0 | 0.0 | — | 10,000 |
+| MINIMA-RoMa | 0.69 | 0.36 | −0.3 | 17.42 | 0.0 | 0.0 | — | 10,000 |
 | r3 | 52.06 ± 1.68 | 38.99 ± 2.92 | −13.1 ± 1.8 | 75.63 ± 1.40 | 27.2 ± 2.2 | 53.9 ± 3.3 | 25.28 ± 0.85 | 870 ± 41 |
 | r5 | 56.90 ± 0.96 | 47.68 ± 1.79 | −9.2 ± 0.9 | 80.03 ± 0.53 | 35.3 ± 1.4 | 64.0 ± 2.2 | 30.13 ± 3.75 | 886 ± 36 |
 
 - **r5 vs r3:** r5 is higher on every seed, and all three paired intervals are above 0. That includes seed 2, whose gap on val was not significant (+0.79). The size of the gain depends on the seed (+2.81 to +9.80).
-- **r5 vs the zero-shot baselines:** every r5 seed is +50.5 to +53.4 AUC@10 above official ELoFTR, MINIMA-ELoFTR, XoFTR and SIFT. The best of them, XoFTR, gets 0.26.
+- **r5 vs the zero-shot baselines:** every r5 seed is +50.2 to +53.4 AUC@10 above all of them. The best of them, MINIMA-RoMa, gets 0.50 (+0.35 over RoMa, 95% CI [+0.21, +0.50], paired bootstrap).
 - **Day / night:** every model scores lower at night. Tone augmentation narrows the gap from 13.1 to 9.2 points.
 - **Test vs val:** test AUC@10 is higher than val for both runs (r5 52.24 vs 47.21, r3 45.46 vs 42.47). Test is a different set of drives and warps (5 per pair, seed 0).
 
@@ -61,6 +67,8 @@ python scripts/eval_homography.py --compare results/eloftr_r3_test_4corner/per_w
 | Official ELoFTR | 0.09 | 1.56 | 113.3 |
 | MINIMA-ELoFTR | 0.13 | 4.09 | 39.9 |
 | XoFTR | 0.20 | 6.29 | 38.4 |
+| RoMa | 0.22 | 7.30 | 28.8 |
+| MINIMA-RoMa | 0.54 | 13.67 | 20.3 |
 
 These are window warps. They are not comparable with numbers published on full-canvas warps of the same 361 pairs (e.g. XoFTR++).
 
@@ -75,11 +83,14 @@ A check for overfitting, added after the test plan above and run once with the s
 | Official ELoFTR | 0.24 | 2.80 | 10.58 | 9.8 | 49.7 |
 | MINIMA-ELoFTR | 0.27 | 3.36 | 16.13 | 13.2 | 25.8 |
 | XoFTR | 0.53 | 8.16 | 24.56 | 27.3 | 19.7 |
+| RoMa | 0.40 | 5.76 | 23.23 | 22.4 | 18.1 |
+| MINIMA-RoMa | **0.73** | **10.69** | **33.52** | **37.8** | **12.6** |
 | r3 | 0.04 ± 0.03 | 0.25 ± 0.12 | 2.59 ± 0.16 | 1.0 ± 0.4 | 57.9 ± 2.3 |
 | r5 | 0.05 ± 0.00 | 0.31 ± 0.03 | 2.74 ± 0.70 | 1.2 ± 0.4 | 61.3 ± 9.1 |
 
 - **The fine-tuned models do not transfer.** Both score below the official weights they started from. For r5 seed 2, the best r5 seed here, the AUC@10 difference from official ELoFTR is −2.46 points (95% CI [−3.50, −1.52], paired bootstrap over pairs).
-- **It is not caused by the enlarged images alone:** without the 25 pairs enlarged more than 2×, AUC@10 is 3.11 (official ELoFTR), 3.69 (MINIMA-ELoFTR), 8.92 (XoFTR) and 0.31 to 0.37 (r5 seeds).
+- **Weights trained for cross-modal matching help here.** MINIMA-RoMa is the best method: +4.93 AUC@10 over RoMa, the same network without MINIMA's training (95% CI [+3.84, +6.05]), and +2.53 over XoFTR ([+1.36, +3.72]). Even so, it finds the homography within 10 px in only 37.8% of cases.
+- **It is not caused by the enlarged images alone:** without the 25 pairs enlarged more than 2×, AUC@10 is 3.11 (official ELoFTR), 3.69 (MINIMA-ELoFTR), 8.92 (XoFTR), 6.25 (RoMa), 11.64 (MINIMA-RoMa) and 0.31 to 0.37 (r5 seeds).
 - **Training pairs:** on the 730 MSRS training pairs (3 warps each, 2,190 cases), r5 gets AUC@10 64.11 ± 2.04, against 47.21 on val and 52.24 on the block test. Part of the fit is specific to the training images, but the large loss appears only when the dataset changes.
 
 Run folders: `results/<row>_roadscene_4corner` and `results/eloftr_r5*_train_4corner`.

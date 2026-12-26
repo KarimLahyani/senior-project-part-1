@@ -21,17 +21,18 @@ Test set: 370 image pairs, each with 5 random homographies (1,850 cases), from s
 | MINIMA-EfficientLoFTR | 0.16 | 0.21 | 0.16 | 0.8% | 38.7 px | 79 ms |
 | XoFTR | 0.26 | 0.45 | 0.14 | 2.2% | 33.3 px | 98 ms |
 | RoMa\* | 0.15 | 0.22 | 0.13 | 1.6% | 26.9 px | 3,988 ms |
+| MINIMA-RoMa\* | 0.50 | 0.69 | 0.36 | 4.2% | 18.4 px | 4,094 ms |
 | **Fine-tuned** (`r3`) | 45.46 ± 2.22 | 52.06 | 38.99 | 79.2% | 4.65 px | 96–100 ms |
 | **Fine-tuned + tone augmentation** (`r5`) | **52.24 ± 1.37** | **56.90** | **47.68** | **85.0%** | **3.85 px** | 84–102 ms |
 
 - **Error** is the mean distance between the four RGB image corners mapped by the estimated and by the true homography. **AUC@10** is the area under the recall curve of this error up to 10 px, scaled to 0–100. **Success@10** is the share of cases with an error of at most 10 px. A failed estimate counts as an infinite error.
-- The first five rows are zero-shot: released weights (or none), no fine-tuning. Fine-tuned rows are means over 3 training seeds (± standard deviation). \*RoMa was added after the test plan had been fixed, with the same settings.
-- **Time** is the median end-to-end time (matching and homography estimation) on an RTX 3060 Laptop GPU; for the fine-tuned models, the range over the seeds.
+- The first six rows are zero-shot: released weights (or none), no fine-tuning. Fine-tuned rows are means over 3 training seeds (± standard deviation). \*RoMa and MINIMA-RoMa were added after the test plan had been fixed, with the same settings.
+- **Time** is the median end-to-end time (matching and homography estimation) on an RTX 3060 Laptop GPU; for the fine-tuned models, the range over the seeds. RoMa and MINIMA-RoMa are the same network; they do not fit fully in this GPU's 6 GB, and their times vary by up to about 1 s between runs.
 - `r5` adds random contrast, brightness and gamma to the training images. Adding blur and noise as well (`r4`) made the model much worse: 12.66 AUC@10 on validation, against 41.95 for `r3` (seed 1).
 
 <p align="center"><img src="assets/speed_accuracy.png" width="640" alt="AUC@10 against time per pair: only the two fine-tuned models are both accurate and fast"></p>
 
-**On another dataset the fine-tuning does not carry over.** On [RoadScene](https://github.com/hanna-xu/RoadScene) (221 pairs, 1,105 cases, never used for training), `r5` scores an AUC@10 of 0.31 ± 0.03, below the official weights it started from (2.80) and XoFTR (8.16). The gains above hold for unseen MSRS recordings, not for RGB-thermal images in general ([details](docs/results.md#roadscene-second-dataset)).
+**On another dataset the fine-tuning does not carry over.** On [RoadScene](https://github.com/hanna-xu/RoadScene) (221 pairs, 1,105 cases, never used for training), `r5` scores an AUC@10 of 0.31 ± 0.03, below the official weights it started from (2.80). MINIMA-RoMa is the best method there (10.69), ahead of XoFTR (8.16) and RoMa (5.76), although it takes about 4 s per pair. The gains above hold for unseen MSRS recordings, not for RGB-thermal images in general ([details](docs/results.md#roadscene-second-dataset)).
 
 More: [per-seed results, confidence intervals and the day/night breakdown](docs/results.md), [all runs in one table](results/runs.csv), [timing files](results/timing).
 
