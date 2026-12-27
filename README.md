@@ -4,9 +4,9 @@ Fine-tuning [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a
 
 Given an RGB image and a displaced, distorted thermal view of the same scene, the model finds matching points between the two, and a robust estimator turns them into the homography that aligns them. The matcher is fine-tuned on 730 aligned image pairs from [MSRS](https://github.com/Linfeng-Tang/MSRS), with random homographies as ground truth, so no manual labels are needed.
 
-![Pipeline: a thermal window is warped by a known homography, EfficientLoFTR matches it to the RGB image, and the estimated homography is scored at the four image corners](assets/pipeline.png)
+![Overview: a thermal window is warped by a known homography H, EfficientLoFTR matches it with the RGB image, and a robust estimator computes the homography that aligns them](assets/pipeline.png)
 
-*Overview on one validation pair. The correspondences in (c) are drawn from the ground truth for illustration. Images from MSRS.*
+*Overview on one test case, with the matches and the result of the fine-tuned model. Images from MSRS.*
 
 **Contents:** [Results](#results) · [Setup](#setup) · [Usage](#usage) · [Evaluation protocol](#evaluation-protocol) · [Repository layout](#repository-layout) · [Limitations](#limitations) · [Licence and credits](#licence-and-credits)
 
@@ -30,9 +30,15 @@ Test set: 370 image pairs, each with 5 random homographies (1,850 cases), from s
 - **Time** is the median end-to-end time (matching and homography estimation) on an RTX 3060 Laptop GPU; for the fine-tuned models, the range over the seeds. RoMa and MINIMA-RoMa are the same network; they do not fit fully in this GPU's 6 GB, and their times vary by up to about 1 s between runs.
 - `r5` adds random contrast, brightness and gamma to the training images. Adding blur and noise as well (`r4`) made the model much worse: 12.66 AUC@10 on validation, against 41.95 for `r3` (seed 1).
 
+![Three typical test cases: inliers of the official weights and of the fine-tuned model, and outlines of the warm thermal areas before and after alignment](assets/examples.png)
+
+*Three typical test cases (error close to the median). (a), (b) Inliers of the official weights and of `r5`. (c), (d) Outlines of the warm thermal areas on the RGB image before and after alignment with `r5`. Images from MSRS.*
+
 <p align="center"><img src="assets/speed_accuracy.png" width="640" alt="AUC@10 against time per pair: only the two fine-tuned models are both accurate and fast"></p>
 
-**On another dataset the fine-tuning does not carry over.** On [RoadScene](https://github.com/hanna-xu/RoadScene) (221 pairs, 1,105 cases, never used for training), `r5` scores an AUC@10 of 0.31 ± 0.03, below the official weights it started from (2.80). MINIMA-RoMa is the best method there (10.69), ahead of XoFTR (8.16) and RoMa (5.76), although it takes about 4 s per pair. The gains above hold for unseen MSRS recordings, not for RGB-thermal images in general ([details](docs/results.md#roadscene-second-dataset)).
+**The size of the gap depends on a camera offset.** The two MSRS cameras have a fixed offset of about 3 px, which the fine-tuned models learn and the other methods cannot know. With a reference corrected for it (first homography of each pair, 370 cases), `r5` registers 43.4% of the cases within 10 px and MINIMA-RoMa 28.4%, and their AUC@10 is similar (8.2 and 9.3; [details](docs/msrs_alignment.md#3-what-it-means-for-our-evaluation)).
+
+**On another dataset the fine-tuning does not carry over.** On [RoadScene](https://github.com/hanna-xu/RoadScene) (221 pairs, 1,105 cases, never used for training), `r5` scores an AUC@10 of 0.31 ± 0.03, below the official weights it started from (2.80). MINIMA-RoMa is the best method there (10.69), ahead of XoFTR (8.16) and RoMa (5.76), although it takes about 4 s per pair. The RoadScene pairs are themselves misaligned by about 3 px, which lowers every score there but does not explain the failure of `r5`. The gains above hold for unseen MSRS recordings, not for RGB-thermal images in general ([details](docs/results.md#roadscene-second-dataset)).
 
 More: [per-seed results, confidence intervals and the day/night breakdown](docs/results.md), [all runs in one table](results/runs.csv), [timing files](results/timing).
 
@@ -103,10 +109,10 @@ Batch size 4 needs about 8 GB of GPU memory; we trained on Google Colab with the
 ### Demo
 
 ```shell
-python scripts/demo_server.py --ckpt weights/eloftr_outdoor.ckpt   # then open http://127.0.0.1:8765
+python scripts/demo_server.py   # then open http://127.0.0.1:8765
 ```
 
-A local web page that shows one case going through every step, from the thermal window to the aligned result, drawn from the model's real intermediate outputs. Pick a stored case or upload an aligned RGB–thermal pair. With the official weights, expect most cases to fail; pass your fine-tuned checkpoint to see them align. [docs/setup.md](docs/setup.md#pipeline-demo) also covers the narrated video version.
+A local web page that shows one case going through every step, from the thermal window to the aligned result, drawn from the model's real intermediate outputs. Pick a stored case, drag the corners of the thermal window to make your own, or upload an aligned RGB–thermal pair. The page offers every weight file given with `--ckpt`; the default is our `r5` weights and the official ones, and files that are missing are skipped. With the official weights, expect most cases to fail. [docs/setup.md](docs/setup.md#pipeline-demo) also covers the narrated video version.
 
 ## Evaluation protocol
 
@@ -134,7 +140,7 @@ Details: [protocol](docs/protocol.md) · [split leakage](docs/split_leakage.md) 
 | [`scripts/`](scripts) | evaluation, training, timing, checks, data preparation and demos |
 | [`src/`](src) | EfficientLoFTR's model and training code, with homography supervision and the MSRS dataset added |
 | [`data/msrs/`](data/msrs), [`data/roadscene/`](data/roadscene) | split files, stored homographies and, for MSRS, day/night labels |
-| [`results/`](results) | one folder per evaluation run, `runs.csv` and the timing files |
+| [`results/`](results) | one folder per evaluation run, `runs.csv`, the timing files and the checks of the image offsets and of modified inputs |
 | [`docs/`](docs) | setup, protocol, results and data analysis |
 | [`colab/`](colab) | training notebooks |
 | [`tests/`](tests) | unit tests for the warps, the supervision, the dataset and the metrics |
@@ -145,12 +151,12 @@ The other files come from upstream. For the original project, including its trai
 
 - The homographies are synthetic. They measure how well a known distortion of an aligned pair is recovered, not the correction of real camera drift, and a homography cannot model the parallax of nearby objects.
 - The model was trained on one dataset and one camera rig, and it fails on RoadScene, the only other dataset tested.
-- The two MSRS cameras have a fixed offset of about 3 px (about 4.5 px at the image corners), so differences between small errors should be read with care.
+- The two MSRS cameras have a fixed offset of about 3 px. The fine-tuned models learn it and the other methods cannot know it, so part of the gap in the results table comes from the dataset ([details](docs/msrs_alignment.md#3-what-it-means-for-our-evaluation)).
 - Times were measured on a laptop GPU, not on embedded hardware.
 
 ## Licence and credits
 
-The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The datasets (apart from the MSRS example images in the figure above) and the pretrained weights are not included; their authors' terms apply.
+The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The datasets (apart from the MSRS example images in the figures) and the pretrained weights are not included; their authors' terms apply.
 
 We thank the authors of [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR), [MSRS](https://github.com/Linfeng-Tang/MSRS) and MFNet, on which it is built, [MINIMA](https://github.com/LSXI7/MINIMA), [XoFTR](https://github.com/OnderT/XoFTR) and [RoMa](https://github.com/Parskatt/RoMa) for their code, weights and data, and the authors of [RoadScene](https://github.com/hanna-xu/RoadScene) (Xu et al., *U2Fusion*, IEEE TPAMI, 2020) for the second test set. If you use this repository, please cite EfficientLoFTR and MSRS:
 
