@@ -75,9 +75,9 @@ The converted file loads with `torch.load(..., weights_only=True)`. Short local 
 On this laptop: 0.34 s/iteration, 3.3 GB peak GPU memory, loss 1.60 to 1.17 over 20 steps. Full runs are on Colab. Each run writes `log.csv`, `run.json` (arguments and package versions), `last.pt` (resume point), `final_state.pt` and, with `--keep-every`, weights-only `step_XXXXX.pt` files to `--out`. Settings for full runs: `docs/protocol.md`.
 
 ## Pipeline demo
-Two ways to show one case going through the whole pipeline (window, corner warp, image B, features, coarse matches, refinement, robust estimation, corner error, result). Both draw from the model's real intermediate outputs.
+Two ways to show one case going through the whole pipeline, from the thermal window to the aligned result. Both draw from the model's real intermediate outputs.
 
-Interactive page (local only, on 127.0.0.1): pick a split, pair and stored warp, or upload an aligned RGB-thermal pair (a random warp is drawn from a seed). The browser reads each step aloud.
+Interactive page (local only, on 127.0.0.1): pick a scene, a stored case, your own window (drag its corners) or upload an aligned RGB-thermal pair (a random warp is drawn from a seed). The last step shows the outlines of the warm thermal parts on the RGB image before and after alignment, the estimated window next to the true one with the error at its corners, and a map of the error over the window. The browser can read each step aloud. Without a GPU it runs on the CPU, in about 2 s per case.
 
 ```powershell
 .venv\Scripts\python.exe scripts\demo_server.py            # then open http://127.0.0.1:8765

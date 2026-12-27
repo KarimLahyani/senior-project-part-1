@@ -25,6 +25,7 @@ import numpy as np
 
 os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.demo_pipeline import brighten, overlay  # noqa: E402
 from scripts.eval_homography import COARSE_THR, RANSAC, corner_error, estimate, load_eloftr_weights  # noqa: E402
 from src.datasets.msrs_homography import (CROP_WH, find_pair_dir, homography_from_points,  # noqa: E402
                                           window_corners)
@@ -69,28 +70,6 @@ def drift_path(n, amp, seed):
     return amp * (local + shared)
 
 
-def thermal_colour(ir):
-    return cv2.applyColorMap(ir, cv2.COLORMAP_INFERNO)
-
-
-def stretch(img, valid):
-    """Contrast stretch for display only (1st-99th percentile of the valid pixels)."""
-    v = img[valid > 0]
-    lo, hi = (np.percentile(v, [1, 99]) if v.size else (0, 255))
-    return np.clip((img.astype(np.float32) - lo) * 255 / max(hi - lo, 1), 0, 255).astype(np.uint8)
-
-
-def blend(rgb, ir_full, mask, tile=40):
-    """Checkerboard of RGB and thermal tiles inside the window: where the two are aligned, edges
-    continue across tile borders; where they are not, they break."""
-    out = rgb.copy()
-    col = thermal_colour(stretch(ir_full, mask))
-    yy, xx = np.mgrid[:rgb.shape[0], :rgb.shape[1]]
-    m = (mask > 0) & (((xx // tile) + (yy // tile)) % 2 == 0)
-    out[m] = col[m]
-    return out
-
-
 def label(img, text, org, scale=0.55, colour=WHITE, thick=1):
     cv2.putText(img, text, org, FONT, scale, (0, 0, 0), thick + 2, cv2.LINE_AA)
     cv2.putText(img, text, org, FONT, scale, colour, thick, cv2.LINE_AA)
@@ -104,26 +83,22 @@ def render(rgb, ir_raw, B, H_true, H_est, origin, pts, inl, stats, history):
     """One 1280x760 frame: before | after on top, inputs with matches and numbers below."""
     canvas = np.zeros((760, 1280, 3), np.uint8)
     win = window_corners(CROP_WH)
+    gray = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY)
     # before: the thermal window pasted at its nominal (calibrated) position, no correction
-    before_full = np.zeros((H, W), np.uint8); before_mask = np.zeros((H, W), np.uint8)
-    x0, y0 = int(origin[0]), int(origin[1])
-    before_full[y0:y0 + CROP_WH[1], x0:x0 + CROP_WH[0]] = B
-    before_mask[y0:y0 + CROP_WH[1], x0:x0 + CROP_WH[0]] = 1
-    left = blend(rgb, before_full, before_mask)
+    unmoved = np.array([[1, 0, -origin[0]], [0, 1, -origin[1]], [0, 0, 1.0]])
+    left = overlay(gray, B, unmoved, k=1)
     label(left, 'Before: thermal pasted at its calibrated position', (12, 26))
     # after: B warped back onto the RGB image with H_est
     if H_est is not None:
         Hinv = np.linalg.inv(H_est)
-        after_full = cv2.warpPerspective(B, Hinv, (W, H))
-        after_mask = cv2.warpPerspective(np.ones_like(B), Hinv, (W, H), flags=cv2.INTER_NEAREST)
-        right = blend(rgb, after_full, after_mask)
+        right = overlay(gray, B, H_est, k=1)
         poly(right, cv2.perspectiveTransform(win[None], Hinv)[0], MAGENTA)
     else:
-        right = rgb.copy()
+        right = cv2.cvtColor(brighten(gray), cv2.COLOR_GRAY2BGR)
         label(right, 'no homography found', (12, 60), colour=(80, 80, 255))
     poly(right, cv2.perspectiveTransform(win[None], np.linalg.inv(H_true))[0], GREEN, 1)
     label(right, 'After: registered with the estimated homography', (12, 26))
-    label(right, 'green: true window   magenta: estimated', (12, H - 14), 0.48)
+    label(right, 'orange: warm parts   green: true window   magenta: estimated', (12, H - 14), 0.48)
     canvas[:H, :W], canvas[:H, W:] = left, right
     cv2.line(canvas, (W, 0), (W, H), GRAY, 1)
 

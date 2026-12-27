@@ -215,29 +215,46 @@ def stretch(img, valid=None):
     return np.clip((img.astype(np.float32) - lo) * 255 / max(hi - lo, 1), 0, 255).astype(np.uint8)
 
 
+def brighten(img):
+    """For display only: a gamma curve lifts dark (night) images to a mean of about a third of the range."""
+    g = img.astype(np.float32) / 255
+    gamma = np.clip(np.log(0.36) / np.log(np.clip(g.mean(), 0.01, 0.9)), 0.45, 1)
+    return (np.clip(g ** gamma * 1.1, 0, 1) * 255).astype(np.uint8)
+
+
 def inferno(img):
     return cv2.applyColorMap(img, cv2.COLORMAP_INFERNO)
 
 
-def overlay(gray_rgb, thermal, mask):
-    """Green-magenta overlay: RGB (equalised gray) in green, thermal (contrast-stretched inside the window)
-    in magenta. Aligned edges look gray/white; misaligned edges show as separate green and magenta lines.
-    Outside the window, the RGB image is shown dimmed in gray."""
-    g = cv2.equalizeHist(gray_rgb)
-    t = stretch(thermal, mask)
-    out = np.repeat((g * 0.55).astype(np.uint8)[..., None], 3, axis=2)
-    m = mask > 0
-    comp = np.stack([t, g, t], axis=-1)            # BGR: magenta = thermal, green = RGB
-    out[m] = comp[m]
-    return out
+def outline_layers(thermal, k=4):
+    """The warm parts of a thermal image at k times its size, as three 0-255 channels: area, dark halo, outline."""
+    lo, hi = np.percentile(thermal, [2, 99.6])
+    t = cv2.GaussianBlur(np.clip((thermal.astype(np.float32) - lo) / max(hi - lo, 1), 0, 1), (0, 0), 1.1)
+    limit = np.clip(np.percentile(t, 93), 0.42, 0.6)
+    t = cv2.resize(t, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((t > limit).astype(np.uint8))
+    area = np.isin(lab, [i for i in range(1, n) if st[i, 4] >= 70 * k * k]).astype(np.uint8)  # without small spots
+    edges = [c for c in cv2.findContours(area, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]
+             if cv2.contourArea(c) > 35 * k * k]
+    halo, outline = np.zeros_like(area), np.zeros_like(area)
+    cv2.drawContours(halo, edges, -1, 255, round(3.6 * k), cv2.LINE_AA)
+    cv2.drawContours(outline, edges, -1, 255, round(2.1 * k), cv2.LINE_AA)
+    return np.dstack([area * 255, halo, outline])
 
 
-def checker(rgb, thermal_bgr, mask, tile=32):
-    yy, xx = np.mgrid[:rgb.shape[0], :rgb.shape[1]]
-    m = (mask > 0) & (((xx // tile) + (yy // tile)) % 2 == 0)
-    out = rgb.copy()
-    out[m] = thermal_bgr[m]
-    return out
+def overlay(gray, thermal, H, k=2):
+    """The RGB image in grey (k times enlarged) with the warm parts of the thermal window, placed with H, in orange.
+    If H is right, the outlines enclose the same objects in the RGB image."""
+    up = lambda s: np.array([[s, 0, (s - 1) / 2], [0, s, (s - 1) / 2], [0, 0, 1]])  # pixel centres after enlarging
+    g = brighten(gray).astype(np.float32) / 255
+    out = np.repeat(cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)[..., None], 3, axis=2)
+    M = up(k) @ np.linalg.inv(H) @ np.linalg.inv(up(4))
+    size = (gray.shape[1] * k, gray.shape[0] * k)
+    area, halo, outline = np.dsplit(cv2.warpPerspective(outline_layers(thermal), M, size).astype(np.float32) / 255, 3)
+    orange = np.array([0.0, 0.43, 1.0])
+    out = out * (1 - 0.26 * area) + orange * 0.26 * area
+    out = out * (1 - 0.6 * halo) * (1 - outline) + orange * outline
+    return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
 
 class Text:
@@ -333,19 +350,6 @@ class Movie(Sink):
         self.w.release()
 
 
-class Frames(Sink):
-    """Keeps the frames of each step as JPEG bytes (for the web UI)."""
-    def __init__(self, fps, width=1120, quality=78, only=None):
-        super().__init__(fps, only)
-        self.width, self.quality, self.steps = width, quality, []
-
-    def emit(self, step, title, caption, frame, last, hold):
-        if not self.steps or self.steps[-1]['step'] != step:
-            self.steps.append({'step': step, 'title': title, 'caption': caption, 'frames': []})
-        small = cv2.resize(frame, (self.width, int(FH * self.width / FW)), interpolation=cv2.INTER_AREA)
-        self.steps[-1]['frames'].append(cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, self.quality])[1].tobytes())
-
-
 def narration(c, night):
     """Spoken text of each step, with this case's numbers."""
     p, ms = c['probes'], c['ms']
@@ -355,7 +359,7 @@ def narration(c, night):
                'That is above the 10 pixel threshold, so this case counts as a failure.') if np.isfinite(err) else ''
     return {
         1: 'This demo follows one image pair through our registration pipeline. We start from the MSRS dataset, '
-           'which gives an RGB image and a thermal image that are already aligned, pixel by pixel. '
+           'which gives an RGB image and a thermal image that are already aligned to within a few pixels. '
            + ('This one was taken at night. ' if night else '') +
            'Because the pixels correspond, we can create test cases where we know the exact answer.',
         2: 'First, we place a window of 384 by 256 pixels on the thermal image, at a random position inside the '
@@ -378,15 +382,15 @@ def narration(c, night):
            'resolution. The first stage picks the best pixel in an 8 by 8 window, and the second stage refines the '
            'position to sub-pixel accuracy.',
         9: f'Some matches are still wrong. The robust estimator repeatedly fits a homography to four random matches, '
-           f'keeps the one that most matches agree with to within 2 pixels, and refines it on those inliers. Here, {inl} '
+           f'keeps the one with the most matches within 2 pixels, and refines it on those inliers. Here, {inl} '
            f'of the {n} matches are inliers. The red outliers are rejected.',
         10: 'Finally, we compare the estimated homography with the true one. The error is measured at the four corners '
             'of the RGB image, far from the window, so even a small error in H counts fully. '
             + (f'For this pair, the mean corner error is {err:.1f} pixels. {verdict}' if np.isfinite(err)
                else 'For this pair, no homography was found.'),
         11: 'With the estimated homography, the thermal window is warped back onto the RGB image. The RGB image is shown '
-            'in green and the thermal image in magenta. On the left, without correction, every edge appears twice. On the '
-            'right, the edges fall on top of each other and look gray, which shows that the two images are aligned. The whole '
+            'in grey, and the warm parts of the thermal image are outlined in orange. On the left, without correction, the '
+            'outlines lie beside the objects they belong to. On the right, they enclose them. The whole '
             f"registration took about {ms['total'] + c['ms_ransac']:.0f} milliseconds on this laptop GPU.",
     }
 
@@ -458,9 +462,10 @@ def random_case(rgb, ir, seed):
     return rgb, ir, H, origin
 
 
-def compute(model, rgb, ir, H_true, origin, device='cuda', repeats=20):
-    """Run the pipeline on one case and keep everything the drawing needs."""
-    A = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY)
+def compute(model, rgb, ir, H_true, origin, device='cuda', repeats=20, gray=None):
+    """Run the pipeline on one case and keep everything the drawing needs. gray: the RGB image as
+    read by the evaluation (cv2.IMREAD_GRAYSCALE rounds slightly differently from cvtColor)."""
+    A = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY) if gray is None else gray
     B = cv2.warpPerspective(ir, H_true, CROP_WH, flags=cv2.INTER_LINEAR)
     probes, ms, _ = run_with_probes(model, A, B, device, repeats)
     pts0, pts1 = probes['mk0f'], probes['mk1f']
@@ -502,8 +507,8 @@ def draw_steps(c, mv, name, night):
             for p in [(420, 170), (180, 300), (520, 360)]:
                 dot(f, L.p(p), YELLOW, 4); dot(f, R.p(p), YELLOW, 4)
     mv.scene(1, 'The data: an aligned RGB-thermal pair',
-             'MSRS gives pairs that are already aligned pixel by pixel: the same pixel shows the same point in both '
-             'images. This is what lets us create training and test cases with an exact answer.', 3, s1)
+             'MSRS gives pairs that are already aligned to within a few pixels: the same pixel shows the same point in '
+             'both images. This is what lets us create training and test cases with an exact answer.', 3, s1)
 
     # 2. the window ---------------------------------------------------------------------------
     def s2(f, tx, t):
@@ -705,8 +710,8 @@ def draw_steps(c, mv, name, night):
         if t > 0.3:
             tx.add((MB.x, MB.y + MB.h + 34), 'red: outliers (more than 2 px from the best H)', F_SMALL, RED)
     mv.scene(9, 'Estimate H robustly (USAC_ACCURATE, 2 px)',
-             'Some matches are wrong. The estimator repeatedly fits H to 4 random matches, keeps the H that most matches '
-             'agree with to within 2 px, and refines it on those inliers. Wrong matches are rejected.', 4, s9)
+             'Some matches are wrong. The estimator repeatedly fits H to 4 random matches, keeps the H with the most '
+             'matches within 2 px, and refines it on these inliers. The other matches are not used.', 4, s9)
 
     # 10. corner error -------------------------------------------------------------------------------
     EA = Panel(20, mid_y + 40, 760, area_h - 60, 640, 480)
@@ -758,13 +763,8 @@ def draw_steps(c, mv, name, night):
              'counts fully. AUC@10 is the area under the curve of this error from 0 to 10 px over all test cases.', 4, s10)
 
     # 11. registered ----------------------------------------------------------------------------------
-    full_b = cv2.warpPerspective(B, np.linalg.inv(H_est), (640, 480)) if H_est is not None else np.zeros_like(A)
-    mask_b = cv2.warpPerspective(np.ones((ch, cw), np.uint8), np.linalg.inv(H_est), (640, 480), flags=cv2.INTER_NEAREST) \
-        if H_est is not None else np.zeros((480, 640), np.uint8)
-    naive_b = np.zeros_like(A); naive_m = np.zeros((480, 640), np.uint8)
-    x0, y0 = int(round(origin[0])), int(round(origin[1]))
-    naive_b[y0:y0 + ch, x0:x0 + cw] = B; naive_m[y0:y0 + ch, x0:x0 + cw] = 1
-    ov_naive, ov_reg = overlay(A, naive_b, naive_m), overlay(A, full_b, mask_b)
+    unmoved = np.array([[1, 0, -origin[0]], [0, 1, -origin[1]], [0, 0, 1.0]])   # window at its original place
+    ov_naive, ov_reg = overlay(A, B, unmoved), overlay(A, B, H_est) if H_est is not None else rgb_disp
     naive_quad = window_corners(CROP_WH) + origin
     def s11(f, tx, t):
         L.put(f, ov_naive); R.put(f, ov_reg, ease(t * 2))
@@ -773,13 +773,14 @@ def draw_steps(c, mv, name, night):
             poly(f, R.p(warp_points(np.linalg.inv(H_est), window_corners(CROP_WH))), WHITE, 1)
         tx.add((L.x, L.y - 26), 'without registration (B pasted as it is)', F_LAB)
         tx.add((R.x, R.y - 26), f'registered with the estimated H ({err:.1f} px)', F_LAB, GREEN)
-        tx.add((L.x, L.y + L.h + 6), 'green = RGB, magenta = thermal; where both line up, structures look gray or white', F_SMALL, GRAY)
+        tx.add((L.x, L.y + L.h + 6), 'grey = RGB, orange = outlines of the warm parts of the thermal image', F_SMALL, GRAY)
         tot = ms['total'] + ms_ransac
         tx.add((R.x, R.y + R.h + 6), f'matcher {ms["total"]:.0f} ms + estimator {ms_ransac:.0f} ms = {tot:.0f} ms '
                f'(median of {repeats} runs)', F_SMALL, GRAY)
     mv.scene(11, 'Result: thermal aligned onto the RGB image',
-             'RGB in green, thermal in magenta. On the left, B is pasted without correction and the edges of the two images '
-             'appear doubled. On the right, after warping B back with the estimated H, the edges coincide and look gray.',
+             'The warm parts of the thermal image are outlined in orange on the RGB image. On the left, B is placed without '
+             'correction and the outlines lie beside the objects. On the right, B is placed with the estimated H and they '
+             'enclose them.',
              4, s11, hold=2.5)
 
 

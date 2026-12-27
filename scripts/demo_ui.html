@@ -2,331 +2,413 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>RGB-thermal registration: pipeline demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RGB–thermal registration demo</title>
 <style>
-  :root { --bg:#18181c; --panel:#222228; --line:#34343c; --text:#ececec; --dim:#9a9aa2; --accent:#5ad26e; --warn:#eb5050; }
+  :root {
+    --page:#e8ecf0; --sheet:#ffffff; --ink:#17232f; --ink2:#51606e; --line:#cbd3da;
+    --asphalt:#26323d; --screen:#141c24;
+    --rgb:#2f6db5; --thermal:#c0392b; --heat:#f07a13; --match:#19a867; --reject:#e0473a; --window:#ffb000;
+    --sign:Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif; --text:"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Segoe UI, Arial, sans-serif; display:flex; height:100vh; }
-  aside { width:300px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:18px; overflow:auto; }
-  main { flex:1; display:flex; flex-direction:column; min-width:0; padding:16px 20px; gap:10px; }
-  h1 { font-size:17px; margin:0 0 4px; }
-  .sub { color:var(--dim); font-size:12px; margin-bottom:16px; }
-  .tabs { display:flex; gap:4px; margin-bottom:12px; }
-  .tabs button { flex:1; }
-  button, select, input { font:inherit; color:var(--text); background:#2c2c34; border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--page); color:var(--ink); font:17.5px/1.45 var(--text); display:grid; grid-template-rows:auto 1fr; }
+  button, select, input { font:inherit; color:inherit; }
   button { cursor:pointer; }
-  button:hover:not(:disabled) { border-color:#5a5a66; }
-  button.on { background:#3a3a46; border-color:#6a6a78; }
-  button.primary { background:#2f6b3b; border-color:#3f8a4e; width:100%; padding:9px; font-weight:600; margin-top:12px; }
-  button:disabled { opacity:.5; cursor:default; }
-  label { display:block; color:var(--dim); font-size:12px; margin:10px 0 4px; }
-  select, input[type=text], input[type=number] { width:100%; }
-  .row { display:flex; gap:6px; }
-  .row > * { flex:1; }
-  .thumbs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
-  .thumbs img { width:100%; border-radius:4px; border:1px solid var(--line); background:#111; aspect-ratio:4/3; object-fit:cover; }
-  .hint { color:var(--dim); font-size:12px; margin-top:8px; }
-  #stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#111114; border:1px solid var(--line); border-radius:8px; position:relative; }
-  #stage img { max-width:100%; max-height:100%; display:block; }
-  #empty { color:var(--dim); text-align:center; padding:30px; }
-  #busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(17,17,20,.75); font-size:15px; }
-  .spin { width:22px; height:22px; border:3px solid #444; border-top-color:var(--accent); border-radius:50%; animation:s 1s linear infinite; margin-right:10px; }
-  @keyframes s { to { transform:rotate(360deg); } }
-  .controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  .steps { display:flex; gap:4px; flex-wrap:wrap; }
-  .steps button { padding:4px 9px; font-size:12px; }
-  .steps button.done { color:var(--dim); }
-  .stats { display:flex; gap:18px; flex-wrap:wrap; color:var(--dim); font-size:13px; }
-  .stats b { color:var(--text); font-weight:600; }
-  .ok { color:var(--accent) !important; } .bad { color:var(--warn) !important; }
-  #err { color:var(--warn); font-size:12px; margin-top:10px; white-space:pre-wrap; }
-  details { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; font-size:12.5px; color:#c9c9cf; }
-  summary { cursor:pointer; color:var(--text); font-weight:600; font-size:13px; }
-  details dt { color:var(--text); font-weight:600; margin-top:9px; }
-  details dd { margin:2px 0 0 0; color:var(--dim); }
-  #numHelp { flex:none; margin:0; border-top:0; padding-top:0; }
+  :focus-visible { outline:3px solid #7fb2ee; outline-offset:2px; }
+
+  header { display:flex; align-items:center; gap:14px 22px; flex-wrap:wrap; padding:12px 22px; background:var(--sheet); border-bottom:1px solid var(--line); }
+  h1 { font:600 21px/1.2 var(--sign); margin:0 auto 0 0; }
+  .case { color:var(--ink2); }
+  .btn { background:var(--sheet); border:1.5px solid #9fabb6; border-radius:6px; padding:7px 14px; font:600 15.5px/1.3 var(--sign); }
+  .btn:hover { border-color:var(--ink); }
+  .btn.main { background:var(--rgb); border-color:var(--rgb); color:#fff; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .seg { display:inline-flex; border:1.5px solid #9fabb6; border-radius:6px; overflow:hidden; background:var(--sheet); }
+  .seg button { white-space:nowrap; border:0; background:none; padding:7px 14px; font:600 15.5px/1.3 var(--sign); }
+  .seg button + button { border-left:1.5px solid #9fabb6; }
+  .seg button[aria-pressed=true] { background:var(--asphalt); color:#fff; }
+
+  .work { display:grid; grid-template-columns:218px 1fr; min-height:0; }
+  /* the steps: a road seen from above, its centre line fills up as the demo moves on */
+  nav { background:var(--asphalt); color:#dfe5ea; padding:22px 0 18px; overflow:auto; }
+  nav ol { list-style:none; margin:0; padding:0; }
+  nav button { display:grid; grid-template-columns:44px 1fr; align-items:center; width:100%; min-height:62px; border:0; background:none; color:inherit; text-align:left; font:600 18px/1.2 var(--sign); position:relative; padding:0 10px 0 0; opacity:.88; }
+  nav button::before { content:""; position:absolute; left:20px; top:8px; bottom:8px; width:5px; background:#5d6b78; }
+  nav button.done::before, nav button[aria-current=step]::before { background:#fff; }
+  nav button:hover, nav button[aria-current=step] { opacity:1; }
+  nav button[aria-current=step] span { background:#fff; color:var(--ink); border-radius:5px; padding:8px 11px; margin-left:0; }
+  nav button span { grid-column:2; padding:8px 0; white-space:pre; }
+
+  main { display:grid; grid-template-rows:minmax(0,1fr) auto; min-width:0; min-height:0; }
+  #stage { position:relative; background:var(--screen); min-height:320px; overflow:hidden; }
+  .pane { position:absolute; }
+  .pane canvas, .pane img { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .pane.a, .pane.t { outline:3px solid var(--rgb); } .pane.b, .pane.t { outline:3px solid var(--thermal); }
+  .pane.a { outline-color:var(--rgb); }
+  .tag { position:absolute; bottom:calc(100% + 9px); left:-3px; color:#e9eef3; font:600 16px/1.2 var(--sign); white-space:nowrap; }
+  #lines, #hit { position:absolute; inset:0; width:100%; height:100%; }
+  #lines { pointer-events:none; }
+  .cross { position:absolute; width:34px; height:34px; margin:-17px; border:2.5px solid var(--window); border-radius:50%; pointer-events:none; }
+  .cross::before, .cross::after { content:""; position:absolute; background:var(--window); }
+  .cross::before { left:50%; top:-9px; bottom:-9px; width:1.5px; margin-left:-.75px; } .cross::after { top:50%; left:-9px; right:-9px; height:1.5px; margin-top:-.75px; }
+  .grip { position:absolute; width:26px; height:26px; margin:-13px; border-radius:50%; border:3px solid #fff; background:var(--window); cursor:grab; padding:0; touch-action:none; }
+  .lens { position:absolute; border:2.5px solid #fff; pointer-events:none; }
+  .big { outline:3px solid #6b7986; }
+  .zoom { outline:3px solid #6b7986; }
+
+  #panel { background:var(--sheet); border-top:1px solid var(--line); padding:16px 24px 18px; display:grid; grid-template-columns:minmax(300px,1fr) auto; gap:10px 40px; align-items:start; min-height:192px; }
+  #panel h2 { font:600 23px/1.2 var(--sign); margin:0 0 5px; }
+  #panel p { margin:0; max-width:74ch; }
+  #tools { display:flex; flex-direction:column; gap:10px; align-items:flex-end; }
+  #tools.wide { flex-direction:row; gap:34px; align-items:flex-start; }
+  #tools .col { display:flex; flex-direction:column; gap:10px; }
+  #tools .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .slide { display:grid; grid-template-columns:76px minmax(120px,1fr) 78px; gap:10px; align-items:center; font:600 16px/1 var(--sign); }
+  input[type=range] { accent-color:var(--heat); width:100%; height:26px; }
+  .key { display:inline-flex; align-items:center; gap:7px; color:var(--ink2); }
+  .key i { width:24px; border-top:4px solid var(--c); } .key.dash i { border-top:3px dashed var(--c); } .key.dot i { width:10px; height:10px; border:1.5px solid var(--ink); border-radius:50%; }
+  .slide > :last-child { text-align:right; }
+  #tools .col { min-width:320px; } #tools .col .seg button { flex:1; } #tools .col + .col { min-width:0; } .rule { width:270px; }
+  .rule b { font:600 16px/1.2 var(--sign); display:flex; justify-content:space-between; white-space:nowrap; }
+  .rule svg { display:block; width:100%; height:22px; } .rule small { font-size:15px; }
+  .good { color:#12784a; } .bad { color:#b3261e; }
+
+  #busy { position:absolute; inset:0; display:none; place-items:center; background:rgba(20,28,36,.72); color:#fff; font:600 19px/1.3 var(--sign); z-index:5; }
+  #busy.on { display:grid; }
+  #error { background:#fbe6e3; color:#8c1d14; padding:9px 22px; display:none; }
+
+  dialog { border:0; border-radius:10px; padding:0; width:min(1080px,94vw); max-height:90vh; color:var(--ink); box-shadow:0 24px 70px rgba(15,25,35,.45); }
+  dialog::backdrop { background:rgba(20,28,36,.6); }
+  .sheet { padding:20px 24px 24px; }
+  .sheet h2 { font:600 22px/1.2 var(--sign); margin:0 0 14px; }
+  .sheet h3 { font:600 17px/1.2 var(--sign); margin:22px 0 10px; }
+  .scenes { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .scene { border:2px solid var(--line); border-radius:6px; background:none; padding:0 0 7px; text-align:left; overflow:hidden; }
+  .scene:hover, .scene[aria-pressed=true] { border-color:var(--rgb); }
+  .scene div { display:grid; grid-template-columns:1fr 1fr; } .scene img { width:100%; aspect-ratio:4/3; display:block; background:#222; }
+  .scene span { display:block; padding:7px 10px 0; font-size:15px; }
+  .form { display:flex; gap:12px; align-items:end; flex-wrap:wrap; }
+  .form label { display:grid; gap:3px; font-size:14.5px; color:var(--ink2); }
+  .form select, .form input { padding:7px 9px; border:1.5px solid #9fabb6; border-radius:6px; background:#fff; color:var(--ink); }
+  .top { display:flex; justify-content:space-between; align-items:center; }
+
+  @media (max-width:1380px), (max-height:800px) {
+    body { font-size:16.5px; } header { padding:9px 18px; gap:10px 16px; } h1 { font-size:19px; } .btn, .seg button { font-size:14.5px; padding:6px 11px; }
+    .work { grid-template-columns:176px 1fr; } nav { padding-top:12px; } nav button { min-height:52px; font-size:16px; grid-template-columns:36px 1fr; } nav button::before { left:16px; }
+    #panel { padding:11px 20px 12px; gap:8px 26px; min-height:172px; } #panel h2 { font-size:21px; } #panel p { line-height:1.4; } .rule { width:264px; } #tools.wide { gap:26px; } #tools .col { min-width:290px; gap:7px; }
+  }
+  @media (min-width:1700px) and (min-height:900px) {
+    body { font-size:20px; } h1 { font-size:26px; } .btn, .seg button, .slide, .rule b, .tag { font-size:19px; } .work { grid-template-columns:260px 1fr; } nav button { min-height:76px; font-size:21px; }
+    #panel { min-height:236px; padding:20px 30px; } #panel h2 { font-size:28px; } .rule { width:340px; } .rule small { font-size:17px; } #tools .col { min-width:420px; } .slide { grid-template-columns:86px minmax(120px,1fr) 90px; }
+  }
+  @media (max-width:900px) {
+    body { display:block; } .work { display:block; } nav { padding:8px; } nav ol { display:flex; overflow:auto; } nav button { display:block; min-height:0; width:auto; padding:4px 10px; } nav button::before { display:none; }
+    #stage { height:62vh; } #panel { grid-template-columns:1fr; } #tools { align-items:flex-start; } #tools .row { justify-content:flex-start; } .slide { grid-template-columns:auto minmax(120px,1fr) auto; } .rule { width:min(330px,90vw); } #tools.wide { flex-direction:column; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Pipeline demo</h1>
-  <div class="sub">RGB-thermal homography with fine-tuned EfficientLoFTR. Model: <span id="model">…</span></div>
-  <div class="tabs">
-    <button id="tabStored" class="on">Dataset pair</button>
-    <button id="tabUpload">Your images</button>
-  </div>
+<header>
+  <h1>RGB–thermal image registration</h1>
+  <span class="case" id="caseName"></span>
+  <button class="btn" id="openScenes">Choose a scene</button>
+  <div class="seg" id="models" role="group" aria-label="Model"></div>
+  <button class="btn" id="play">Play with narration</button>
+</header>
+<div class="work">
+  <nav aria-label="Steps"><ol id="steps"></ol></nav>
+  <main>
+    <div id="stage"><div id="view"></div><canvas id="lines"></canvas><div id="busy" role="status"><span id="busyText">Running the model</span></div></div>
+    <div id="error" role="alert"></div>
+    <section id="panel" aria-live="polite"><div><h2 id="title"></h2><p id="text"></p></div><div id="tools"></div></section>
+  </main>
+</div>
 
-  <div id="paneStored">
-    <label>Split</label>
-    <select id="split">
-      <option value="val">validation (344 pairs)</option>
-      <option value="test">block test (370 pairs)</option>
-      <option value="official_test">official test (361 pairs)</option>
-    </select>
-    <label>Day / night</label>
-    <select id="tod"><option value="">all</option><option value="D">day</option><option value="N">night</option></select>
-    <label>Pair ID</label>
-    <div class="row">
-      <input id="name" type="text" list="names" placeholder="e.g. 00498D.png" autocomplete="off">
-      <button id="random" title="random pair" style="flex:none">Random</button>
-    </div>
-    <datalist id="names"></datalist>
-    <label>Warp (stored, fixed per pair)</label>
-    <select id="warp"></select>
-    <div class="thumbs"><img id="thumbVi" alt=""><img id="thumbIr" alt=""></div>
-  </div>
-
-  <div id="paneUpload" style="display:none">
-    <label>RGB image (aligned with the thermal image)</label>
-    <input id="fileRgb" type="file" accept="image/*">
-    <label>Thermal image</label>
-    <input id="fileIr" type="file" accept="image/*">
-    <label>Random warp seed</label>
-    <input id="seed" type="number" value="0" min="0">
-    <label><input id="night" type="checkbox" style="width:auto"> night image (brighter display only)</label>
-    <div class="thumbs"><img id="upVi" alt=""><img id="upIr" alt=""></div>
-    <div class="hint">Both images are resized to 640×480. The true homography is only known if the two images are already aligned pixel to pixel.</div>
-  </div>
-
-  <button id="run" class="primary">Run the pipeline</button>
-  <div id="err"></div>
-
-  <details open>
-    <summary>What do these settings mean?</summary>
-    <dl>
-      <dt>Split</dt>
-      <dd><b>Validation</b>: pairs used to choose the model and the settings. <b>Block test</b>: drives the model never saw in
-        training, used for the reported results. <b>Official test</b>: MSRS's own test set. Most of its pairs are in our training or
-        validation split, so it is not a fair test for the fine-tuned model (we only report zero-shot methods on it).</dd>
-      <dt>Day / night</dt>
-      <dd>Filters the pair list. The day/night label is the last letter of the file name (D or N). Night is harder: the RGB
-        image is dark and looks least like the thermal image.</dd>
-      <dt>Pair ID</dt>
-      <dd>The MSRS file name of an aligned RGB–thermal pair (the same name in both folders). Type one or press Random.</dd>
-      <dt>Warp</dt>
-      <dd>Each validation pair has 3 and each test pair 5 fixed random warps, made once with a fixed seed so every method is
-        scored on exactly the same cases. A warp = a window position plus four corner moves of up to ±48 px.</dd>
-      <dt>Your images</dt>
-      <dd>Two images of the same scene that are already aligned pixel to pixel. A new random warp is drawn from the seed, so the
-        true H, and therefore the corner error, is known. If your images are not aligned, the error shown is meaningless.</dd>
-      <dt>Fixed settings (not editable)</dt>
-      <dd>Window 384×256 px; coarse match threshold 0.05; estimator OpenCV USAC_ACCURATE with a 2 px inlier threshold; model:
-        the fine-tuned EfficientLoFTR shown at the top.</dd>
-      <dt>Player</dt>
-      <dd>Play all runs the 11 steps with the voice-over; Prev/Next or the step buttons jump; arrow keys and space also work.
-        Speed changes the animation and the voice. Faded step buttons are still being drawn.</dd>
-    </dl>
-  </details>
-</aside>
-
-<main>
-  <div class="controls">
-    <button id="prev" disabled>◀ Prev</button>
-    <button id="play" disabled>▶ Play all</button>
-    <button id="next" disabled>Next ▶</button>
-    <button id="replay" disabled title="replay this step">↻ Replay step</button>
-    <label style="margin:0 0 0 8px">speed</label>
-    <select id="speed" style="width:auto"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-    <label style="margin:0 0 0 8px; color:var(--text)"><input id="voice" type="checkbox" checked style="width:auto; vertical-align:-2px"> voice-over</label>
-    <span id="label" style="color:var(--dim); margin-left:auto"></span>
-  </div>
-  <div class="steps" id="steps"></div>
-  <div id="stage">
-    <div id="empty">Choose a pair on the left and press <b>Run the pipeline</b>.<br>The page then shows each step of the registration, from building the window to the final alignment.</div>
-    <img id="frame" alt="" style="display:none">
-    <div id="busy"><div class="spin"></div><span id="busyText">running the model…</span></div>
-  </div>
-  <div class="stats" id="stats"></div>
-  <details id="numHelp">
-    <summary>What do these numbers mean?</summary>
-    <dl>
-      <dt>matches / inliers</dt><dd>Point pairs found by the matcher, and how many of them agree with the estimated H within 2 px.</dd>
-      <dt>corner error</dt><dd>Mean distance, at the four corners of the RGB image, between where the true H and the estimated H send them.
-        Green if 10 px or less (a success at 10 px). The report's AUC@10 averages this over all test cases.</dd>
-      <dt>CNN / attention / coarse / fine</dt><dd>Time of each part of EfficientLoFTR on this pair (median of several runs, GPU synchronised
-        around each part, so slightly slower than a plain run).</dd>
-      <dt>estimator / total</dt><dd>Time of the robust H estimation on the CPU, and matcher + estimator. Times rise if the GPU is busy with something else.</dd>
-    </dl>
-  </details>
-</main>
+<dialog id="scenes"><div class="sheet">
+  <div class="top"><h2>Choose a scene</h2><button class="btn" id="closeScenes">Close</button></div>
+  <div class="scenes" id="featured"></div>
+  <h3>Any stored case</h3>
+  <form class="form" id="anyCase">
+    <label>Image set<select id="set"></select></label>
+    <label>Image pair<input id="pair" list="pairs" size="16" autocomplete="off"><datalist id="pairs"></datalist></label>
+    <label>Homography<select id="warp"></select></label>
+    <button class="btn" type="button" id="random">Pick at random</button>
+    <button class="btn main">Show this case</button>
+  </form>
+  <h3>Your own images</h3>
+  <form class="form" id="own">
+    <label>RGB image<input type="file" id="fileRgb" accept="image/*" required></label>
+    <label>Thermal image, already aligned with it<input type="file" id="fileIr" accept="image/*" required></label>
+    <label>Random seed of the window<input type="number" id="seed" value="0" min="0" style="width:8em"></label>
+    <button class="btn main">Show my images</button>
+  </form>
+</div></dialog>
 
 <script>
-const $ = id => document.getElementById(id);
-let meta = null, result = null, cur = 0, fi = 0, timer = null, playingAll = false, mode = 'stored';
-const up = { rgb: null, thermal: null };
+const $ = id => document.getElementById(id), W = 640, H = 480, CW = 384, CH = 256;
+const BOX = [[0, 0], [CW - 1, 0], [CW - 1, CH - 1], [0, CH - 1]];
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let info, req = null, r = null, img = {}, step = 0, model = null, layout = null, raf = 0, playing = false;
+let ui = { feat: 'gray', reject: true, mode: 'outline', t: 1, curtain: .5, quad: null, cell: null };
 
-async function init() {
-  meta = await (await fetch('/api/pairs')).json();
-  $('model').textContent = meta.model;
-  fillNames();
-  $('name').value = meta.pairs.val.includes('00498D.png') ? '00498D.png' : meta.pairs.val[0];
-  thumbs();
-}
-function filtered() {
-  const t = $('tod').value;
-  return meta.pairs[$('split').value].filter(n => !t || n.replace('.png', '').endsWith(t));
-}
-function fillNames() {
-  const names = filtered();
-  $('names').innerHTML = names.map(n => `<option value="${n}">`).join('');
-  const nw = meta.n_warps[$('split').value];
-  $('warp').innerHTML = Array.from({ length: nw }, (_, i) => `<option value="${i}">warp ${i}</option>`).join('');
-  if (!names.includes($('name').value)) $('name').value = names[0] || '';
-  thumbs();
-}
-function thumbs() {
-  const n = $('name').value.trim(), s = $('split').value;
-  if (!meta || !meta.pairs[s].includes(n)) { $('thumbVi').removeAttribute('src'); $('thumbIr').removeAttribute('src'); return; }
-  $('thumbVi').src = `/api/thumb?split=${s}&name=${encodeURIComponent(n)}&mod=vi`;
-  $('thumbIr').src = `/api/thumb?split=${s}&name=${encodeURIComponent(n)}&mod=ir`;
-}
-$('split').onchange = fillNames; $('tod').onchange = fillNames;
-$('name').oninput = thumbs;
-$('random').onclick = () => { const a = filtered(); $('name').value = a[Math.floor(Math.random() * a.length)]; $('warp').value = Math.floor(Math.random() * meta.n_warps[$('split').value]); thumbs(); };
-
-function setMode(m) {
-  mode = m;
-  $('tabStored').classList.toggle('on', m === 'stored'); $('tabUpload').classList.toggle('on', m === 'upload');
-  $('paneStored').style.display = m === 'stored' ? '' : 'none'; $('paneUpload').style.display = m === 'upload' ? '' : 'none';
-}
-$('tabStored').onclick = () => setMode('stored'); $('tabUpload').onclick = () => setMode('upload');
-function readFile(input, key, img) {
-  input.onchange = () => {
-    const f = input.files[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { up[key] = r.result; $(img).src = r.result; };
-    r.readAsDataURL(f);
-  };
-}
-readFile($('fileRgb'), 'rgb', 'upVi'); readFile($('fileIr'), 'thermal', 'upIr');
-
-$('run').onclick = async () => {
-  $('err').textContent = '';
-  let body;
-  if (mode === 'stored') {
-    const n = $('name').value.trim();
-    if (!meta.pairs[$('split').value].includes(n)) { $('err').textContent = 'Unknown pair ID for this split.'; return; }
-    body = { mode: 'stored', split: $('split').value, name: n, warp: +$('warp').value };
-  } else {
-    if (!up.rgb || !up.thermal) { $('err').textContent = 'Choose both images.'; return; }
-    body = { mode: 'upload', rgb: up.rgb, thermal: up.thermal, seed: +$('seed').value, night: $('night').checked };
+// ---------------------------------------------------------------- geometry
+function homography(src, dst) {                       // 3x3 matrix (row by row) that maps 4 points src to dst
+  const A = [], n = 8;
+  src.forEach(([x, y], i) => { const [u, v] = dst[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); });
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let i = c + 1; i < n; i++) if (Math.abs(A[i][c]) > Math.abs(A[p][c])) p = i;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let i = 0; i < n; i++) if (i !== c) { const f = A[i][c] / A[c][c]; for (let j = c; j <= n; j++) A[i][j] -= f * A[c][j]; }
   }
-  stop(); $('run').disabled = true; $('busy').style.display = 'flex';
-  const t0 = performance.now();
-  const tick = setInterval(() => $('busyText').textContent = `running the model and drawing the steps… ${((performance.now() - t0) / 1000).toFixed(0)} s`, 500);
-  try {
-    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    result = data;
-    result.steps.forEach(s => s.imgs = null);
-    $('busyText').textContent = 'drawing step 1…';
-    await load(0);
-    showStats(); buildSteps();
-    $('empty').style.display = 'none'; $('frame').style.display = '';
-    ['prev', 'play', 'next', 'replay'].forEach(id => $(id).disabled = false);
-    go(0, true);
-    prefetch(result.id);
-  } catch (e) { $('err').textContent = e.message; }
-  finally { clearInterval(tick); $('busy').style.display = 'none'; $('run').disabled = false; $('busyText').textContent = 'running the model…'; }
-};
+  return [...A.map((a, i) => a[n] / a[i]), 1];
+}
+const mapPoint = (M, [x, y]) => { const w = M[6] * x + M[7] * y + M[8]; return [(M[0] * x + M[1] * y + M[2]) / w, (M[3] * x + M[4] * y + M[5]) / w]; };
+const mix = (a, b, t) => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * t, p[1] + (b[i][1] - p[1]) * t]);
+const px = d => `${d < 10 ? d.toFixed(1) : Math.round(d)} px`;
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+const convex = q => { let s = 0; for (let i = 0; i < 4; i++) { const [a, b, c] = [q[i], q[(i + 1) % 4], q[(i + 2) % 4]]; const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.sign(z) !== (s || Math.sign(z)) || Math.abs(z) < 2000) return false; s = Math.sign(z); } return true; };
 
-const pending = {};
-function load(i) {
-  const r = result, s = r.steps[i];
-  if (s.imgs) return Promise.resolve();
-  const key = r.id + ':' + i;
-  if (!pending[key]) pending[key] = fetch(`/api/step?id=${r.id}&k=${s.step}`).then(x => x.json()).then(d => {
-    if (d.error) throw new Error(d.error);
-    s.imgs = d.frames.map(b => 'data:image/jpeg;base64,' + b);
-    const btn = $('steps').querySelector(`button[data-i="${i}"]`); if (btn) btn.style.opacity = 1;
+// ---------------------------------------------------------------- drawing the thermal image through a homography
+const FRAG = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D road, heat, warm; uniform mat3 M; uniform vec4 view; uniform vec2 size; uniform float curtain; uniform int mode;
+void main(){
+  vec2 p = view.xy + uv * view.zw; vec3 q = M * vec3(p, 1.); vec2 t = q.xy / q.z;
+  bool inside = q.z > 0. && t.x > -.5 && t.y > -.5 && t.x < size.x - .5 && t.y < size.y - .5;
+  float h = inside ? texture(heat, (t + .5) / size).r : 0.;
+  if (mode == 0) { o = vec4(vec3(h), 1.); return; }
+  vec2 e = (p + .5) / vec2(640., 480.); float g = texture(road, e).r;
+  if (any(lessThan(e, vec2(0.))) || any(greaterThan(e, vec2(1.)))) g = .08;
+  vec3 c = vec3(g), orange = vec3(1., .43, 0.);
+  if (mode == 1 && inside) { vec3 w = texture(warm, (t + .5) / size).rgb; c = mix(c, orange, w.b * .26); c = mix(c * (1. - .6 * w.g), orange, w.r); }   // area, halo, outline
+  if (mode == 2 && inside && p.x > curtain) { h = clamp(pow(h, .75), 0., 1.); c = h < .5 ? mix(vec3(.2, .04, .04), vec3(.95, .4, .05), h * 2.) : mix(vec3(.95, .4, .05), vec3(1., .96, .7), h * 2. - 1.); }
+  o = vec4(c, 1.); }`;
+const VERT = `#version 300 es
+in vec2 p; out vec2 uv; void main(){ uv = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+class Warp {
+  constructor(canvas) {
+    const g = this.g = canvas.getContext('webgl2', { preserveDrawingBuffer: true }), P = this.P = g.createProgram(); this.canvas = canvas;
+    for (const [k, s] of [[g.VERTEX_SHADER, VERT], [g.FRAGMENT_SHADER, FRAG]]) { const h = g.createShader(k); g.shaderSource(h, s); g.compileShader(h); if (!g.getShaderParameter(h, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(h)); g.attachShader(P, h); }
+    g.linkProgram(P); g.useProgram(P); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.bindAttribLocation(P, 0, 'p'); g.vertexAttribPointer(g.getAttribLocation(P, 'p'), 2, g.FLOAT, false, 0, 0);
+    this.tex = {}; this.u = n => g.getUniformLocation(P, n);
+  }
+  load(name, unit, image) { if (this.tex[name] === image) return; const g = this.g; this.tex[name] = image; g.activeTexture(g.TEXTURE0 + unit); g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, image); g.generateMipmap(g.TEXTURE_2D); for (const [a, b] of [[g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, a, b); g.uniform1i(this.u(name), unit); }
+  draw({ road, heat, warm, M, view = [0, 0, W, H], mode = 1, curtain = 0 }) {
+    const g = this.g, c = this.canvas, d = devicePixelRatio || 1, w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    g.viewport(0, 0, w, h); this.load('heat', 1, heat); this.load('road', 0, road || heat); this.load('warm', 2, warm || heat);
+    g.uniformMatrix3fv(this.u('M'), true, M); g.uniform4f(this.u('view'), view[0] - .5, view[1] - .5, view[2], view[3]); g.uniform2f(this.u('size'), heat.width, heat.height); g.uniform1f(this.u('curtain'), curtain); g.uniform1i(this.u('mode'), mode); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+  }
+}
+
+// ---------------------------------------------------------------- panes on the stage
+const stage = $('stage'), view = $('view'), lines = $('lines');
+function pane(cls, x, y, w, h, label, kind = 'canvas') {
+  const d = document.createElement('div'); d.className = 'pane ' + cls; Object.assign(d.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  const c = document.createElement(kind); d.append(c); if (label) { const t = document.createElement('div'); t.className = 'tag'; t.textContent = label; d.append(t); } view.append(d);
+  return { d, c, x, y, w, h, s: w / (d.dataset.pw || W) };
+}
+function picture(p, image) {
+  const c = p.c, d = devicePixelRatio || 1; c.width = p.w * d; c.height = p.h * d; const k = c.getContext('2d'); k.imageSmoothingEnabled = image.width > 200; k.drawImage(image, 0, 0, c.width, c.height);
+}
+function two(la, lb, wb = W, hb = H) {                      // image A on the left, image B on the right, same scale
+  view.replaceChildren(); const sw = stage.clientWidth, sh = stage.clientHeight, pad = 26, top = 40, s = Math.min((sw - 3 * pad) / (W + wb), (sh - top - 22) / H), y = top + (sh - top - 22 - H * s) / 2, x = (sw - (W + wb) * s - pad) / 2;
+  const a = pane('a', x, y, W * s, H * s, la), b = pane('b', x + W * s + pad, y + (H - hb) / 2 * s, wb * s, hb * s, lb); a.s = b.s = s; return { a, b, s };
+}
+function pen() { const d = devicePixelRatio || 1; lines.width = stage.clientWidth * d; lines.height = stage.clientHeight * d; const k = lines.getContext('2d'); k.setTransform(d, 0, 0, d, 0, 0); k.clearRect(0, 0, stage.clientWidth, stage.clientHeight); k.lineJoin = 'round'; return k; }
+const at = (p, [x, y]) => [p.x + (x + .5) * p.s, p.y + (y + .5) * p.s];
+function shape(k, p, q, colour, width = 3, dash = []) { k.beginPath(); q.forEach((v, i) => k[i ? 'lineTo' : 'moveTo'](...at(p, v))); k.closePath(); k.strokeStyle = colour; k.lineWidth = width; k.setLineDash(dash); k.stroke(); k.setLineDash([]); }
+function animate(ms, f) { cancelAnimationFrame(raf); if (calm) { f(1); return; } const t0 = performance.now(); const go = t => { const v = Math.min((t - t0) / ms, 1); f(v); if (v < 1) raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); }
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const segment = (items, value, pick) => { const s = el('div', { className: 'seg' }); items.forEach(([v, t]) => { const b = el('button', { textContent: t, onclick: () => { [...s.children].forEach(c => c.setAttribute('aria-pressed', c === b)); pick(v); } }); b.setAttribute('aria-pressed', v === value); s.append(b); }); return s; };
+const row = (...k) => el('div', { className: 'row' }, ...k);
+const key = (c, t, dash) => { const e = el('span', { className: dash ? 'key dash' : 'key' }, el('i'), t); e.style.setProperty('--c', c); return e; };
+const dot = t => { const e = key('', t); e.className = 'key dot'; return e; };
+function ruler(name, value, shown, max, limit, good, note) {   // a scale with the limit marked on it
+  const x = v => 4 + 262 * Math.min(v / max, 1), s = `<svg viewBox="0 0 270 22" aria-hidden="true"><line x1="4" x2="266" y1="13" y2="13" stroke="#cbd3da" stroke-width="6" stroke-linecap="round"/><line x1="4" x2="${x(value)}" y1="13" y2="13" stroke="${good ? '#19a867' : '#d23b2f'}" stroke-width="6" stroke-linecap="round"/>${limit == null ? '' : `<line x1="${x(limit)}" x2="${x(limit)}" y1="3" y2="22" stroke="#17232f" stroke-width="2.5"/>`}</svg>`;
+  const e = el('div', { className: 'rule' }); e.innerHTML = `<b><span>${name}</span><span class="${good ? 'good' : 'bad'}">${shown}</span></b>${s}<small>${note}</small>`; return e;
+}
+
+// ---------------------------------------------------------------- the six steps
+const STEPS = [
+  { name: 'Two cameras', title: 'RGB and thermal image of the same scene',
+    text: () => `The RGB camera records lamps, signs and lane markings. The thermal camera records heat, so people stand out even in the dark. The two images of the dataset are already aligned to within a few pixels: the same pixel coordinates show the same point of the scene. Move the pointer over one image to see the corresponding point in the other.`,
+    say: () => `This scene was recorded by an RGB camera and a thermal camera. ${r.night ? 'At night, people are hard to see in the RGB image, but they stand out in the thermal image. ' : ''}The two images of the dataset are already aligned, which allows us to create test cases with a known solution.`,
+    draw() {
+      layout = two(r.night ? 'RGB camera (brightened for display)' : 'RGB camera', 'Thermal camera'); picture(layout.a, img.rgb); picture(layout.b, img.ir); pen();
+      const c = [0, 1].map(() => el('div', { className: 'cross' })), put = p => c.forEach((e, i) => { const q = [layout.a, layout.b][i]; e.style.left = q.x + p[0] * q.s + 'px'; e.style.top = q.y + p[1] * q.s + 'px'; }); view.append(...c); put(r.focus[0]);
+      for (const p of [layout.a, layout.b]) p.d.onpointermove = e => { const b = p.d.getBoundingClientRect(); put([(e.clientX - b.left) / p.s, (e.clientY - b.top) / p.s]); };
+      $('tools').replaceChildren();
+    } },
+  { name: 'Test case', title: 'A test case with a known homography',
+    text: () => `The four corners of a window in the thermal image are moved, and the area between them is resampled to 384×256 pixels. This simulates a camera that has moved. The transformation is a homography, which we know but the model does not. Drag the corners to create your own case.`,
+    say: () => `We select a window in the thermal image and move its corners. The result simulates a camera that has moved. We know the transformation, but the model does not.`,
+    draw() {
+      layout = two('Thermal camera', 'Window resampled, input of the model', CW, CH); layout.a.d.style.outlineColor = 'var(--thermal)'; picture(layout.a, img.ir); const gl = new Warp(layout.b.c); let q = ui.quad || r.quad;
+      const paint = c => { const k = pen(); shape(k, layout.a, r.rect, '#ffffff', 2, [7, 6]); shape(k, layout.a, c, '#ffb000', 3.5); const M = homography(BOX, c); gl.draw({ heat: img.ir, M, view: [0, 0, CW, CH], mode: 0 }); };
+      const run = el('button', { className: 'btn main', textContent: 'Run the model on this window', disabled: true, onclick: () => start({ ...req, corners: q }, 5) }), reset = el('button', { className: 'btn', textContent: 'Reset corners', disabled: true, onclick: () => { ui.quad = null; if (req.corners) { delete req.corners; start(req, 1); } else show(1); } });
+      const grips = q.map((p, i) => {
+        const g = el('button', { className: 'grip' }); g.setAttribute('aria-label', `Corner ${i + 1}`);
+        const move = v => { const n = q.map(x => [...x]); n[i] = [Math.max(1, Math.min(638, v[0])), Math.max(1, Math.min(478, v[1]))]; if (!convex(n)) return; q = ui.quad = n; place(); paint(q); run.disabled = reset.disabled = false; };
+        g.onpointerdown = e => { cancelAnimationFrame(raf); stop(); g.setPointerCapture(e.pointerId); g.onpointermove = m => { const b = layout.a.d.getBoundingClientRect(); move([(m.clientX - b.left) / layout.a.s, (m.clientY - b.top) / layout.a.s]); }; }; g.onpointerup = () => g.onpointermove = null;
+        g.onkeydown = e => { const d = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); move([q[i][0] + d[0], q[i][1] + d[1]]); } }; return g;
+      });
+      const place = () => grips.forEach((g, i) => { const [x, y] = at(layout.a, q[i]); g.style.left = x + 'px'; g.style.top = y + 'px'; });
+      if (ui.quad || req.corners) reset.disabled = false; if (ui.quad) run.disabled = false;
+      $('tools').replaceChildren(row(key('#8f9aa5', 'original window', true), key('#ffb000', 'moved corners')), row(reset, run));
+      if (ui.quad) { view.append(...grips); place(); paint(q); } else animate(1500, v => { paint(mix(r.rect, q, ease(v))); if (v === 1) { view.append(...grips); place(); } });
+    } },
+  { name: 'Features', title: 'Feature maps of both images',
+    text: () => ({ gray: 'The model receives the RGB image in greyscale and the thermal window. It has to find the position of the window (orange outline) in the RGB image. The outline is shown only for orientation.', cnn: 'A convolutional network converts every cell of 8×8 pixels into a feature vector. Similar colours stand for similar features. At this stage, the two images still differ.', att: 'Attention layers exchange information within each image and between the two images. Afterwards, the area inside the outline and the thermal window have similar features, although the input images look very different.' }[ui.feat]),
+    say: () => `The network converts both images into feature maps. After the attention layers, corresponding places have similar features in both images. This makes the matching possible.`,
+    draw() {
+      layout = two('RGB image, in grey', 'Thermal window', CW, CH); const A = { gray: 'gray', cnn: 'cnnA', att: 'attA' }, B = { gray: 'B', cnn: 'cnnB', att: 'attB' };
+      const paint = () => { picture(layout.a, img[A[ui.feat]]); picture(layout.b, img[B[ui.feat]]); shape(pen(), layout.a, r.quad, '#ffb000', 3.5); $('text').textContent = STEPS[2].text(); }; paint();
+      $('tools').replaceChildren(row(segment([['gray', 'Input'], ['cnn', 'After the CNN'], ['att', 'After attention']], ui.feat, v => { ui.feat = v; paint(); })));
+      if (playing) [['gray', 0], ['cnn', 2200], ['att', 5200]].forEach(([v, t], i) => setTimeout(() => { if (playing && step === 2) $('tools').querySelectorAll('.seg button')[i].click(); }, t));
+    } },
+  { name: 'Matches', title: 'Matching the cells of both images',
+    text: () => `The similarity of all pairs of cells is converted into matching probabilities. Pairs that are each other’s best match are kept, ${r.p0.length} in this case, and refined to sub-pixel accuracy. Point at a place in the RGB image to see the probability of every cell in the thermal window.`,
+    say: () => `The model compares all cells of both images and keeps the pairs that are each other’s best match. Here it finds ${r.p0.length} matches.`,
+    draw() {
+      layout = two('RGB image, in grey', 'Thermal window', CW, CH); picture(layout.a, img.gray); picture(layout.b, img.B); const pick = sample(r.p0.map((_, i) => i), 70), g = r.grid; let ask = 0;
+      const all = v => { const k = pen(); k.lineWidth = 1.8; k.strokeStyle = 'rgba(122,190,255,.9)'; pick.slice(0, Math.round(pick.length * v)).forEach(i => { k.beginPath(); k.moveTo(...at(layout.a, r.p0[i])); k.lineTo(...at(layout.b, r.p1[i])); k.stroke(); }); };
+      layout.a.d.style.cursor = 'crosshair'; layout.a.d.onpointerleave = () => { ask++; picture(layout.b, img.B); all(1); };
+      layout.a.d.onpointermove = async e => {
+        const b = layout.a.d.getBoundingClientRect(), cx = Math.min(g[0][0] - 1, Math.max(0, Math.floor((e.clientX - b.left) / layout.a.s / 8))), cy = Math.min(g[0][1] - 1, Math.max(0, Math.floor((e.clientY - b.top) / layout.a.s / 8))), cell = cy * g[0][0] + cx; if (cell === ui.cell) return; ui.cell = cell; cancelAnimationFrame(raf);
+        const n = ++ask, c = await (await fetch(`/api/confidence?id=${r.id}&cell=${cell}`)).json(); if (n !== ask || step !== 3 || c.error) return;
+        picture(layout.b, img.B); const k2 = layout.b.c.getContext('2d'), w = layout.b.c.width / g[1][0], h = layout.b.c.height / g[1][1]; k2.fillStyle = 'rgba(20,28,36,.45)'; k2.fillRect(0, 0, layout.b.c.width, layout.b.c.height); c.row.forEach((v, i) => { if (v > 8) { k2.fillStyle = `rgba(255,${Math.round(90 + v * .6)},20,${.25 + v / 340})`; k2.fillRect(i % g[1][0] * w, Math.floor(i / g[1][0]) * h, w + 1, h + 1); } });
+        const k = pen(), a = [cx * 8 + 3.5, cy * 8 + 3.5], t = [c.best % g[1][0] * 8 + 3.5, Math.floor(c.best / g[1][0]) * 8 + 3.5]; shape(k, layout.a, [[-4, -4], [4, -4], [4, 4], [-4, 4]].map(d => [a[0] + d[0], a[1] + d[1]]), '#ffb000', 3); if (c.max >= .05) { k.beginPath(); k.moveTo(...at(layout.a, a)); k.lineTo(...at(layout.b, t)); k.strokeStyle = '#ffb000'; k.lineWidth = 2; k.stroke(); }
+        note.textContent = c.max >= .05 ? `Best match: probability ${Math.round(c.max * 100)}%` : 'No clear match in the thermal window';
+      };
+      const note = el('span', { className: 'key', textContent: `${pick.length} of ${r.p0.length} matches drawn` }); $('tools').replaceChildren(row(note)); animate(1400, v => all(ease(v)));
+    } },
+  { name: 'Homography', title: 'Homography estimation from the matches',
+    text: () => r.found ? `The estimator searches for the homography that fits the largest number of matches. ${r.inliers} of ${r.p0.length} matches fit to within 2 pixels (inliers, green) and determine the result. The others (outliers, red) are ignored.` : 'The matches do not agree on any homography, so no result is returned.',
+    say: () => r.found ? `Not every match is accurate. The estimator searches for the homography that fits the largest number of matches. Here, ${r.inliers} of ${r.p0.length} matches fit.` : `The matches do not agree on any homography.`,
+    draw() {
+      layout = two('RGB image, in grey', 'Thermal window', CW, CH); picture(layout.a, img.gray); picture(layout.b, img.B); const id = r.p0.map((_, i) => i), good = sample(id.filter(i => r.ok[i]), 60), bad = sample(id.filter(i => !r.ok[i]), 35);
+      const paint = v => { const k = pen(), put = (l, c, w) => { k.strokeStyle = c; k.lineWidth = w; l.forEach(i => { k.beginPath(); k.moveTo(...at(layout.a, r.p0[i])); k.lineTo(...at(layout.b, r.p1[i])); k.stroke(); }); }; if (ui.reject) put(bad.slice(0, Math.round(bad.length * Math.min(v * 2, 1))), 'rgba(224,71,58,.9)', 1.6); put(good.slice(0, Math.round(good.length * Math.max(v * 2 - 1, 0))), 'rgba(25,195,125,.95)', 2); if (r.found && v === 1) shape(k, layout.a, r.found, '#ffb000', 3.5); };
+      const b = el('button', { className: 'btn', textContent: ui.reject ? 'Hide outliers' : 'Show outliers', onclick: () => { ui.reject = !ui.reject; b.textContent = ui.reject ? 'Hide outliers' : 'Show outliers'; cancelAnimationFrame(raf); paint(1); } });
+      $('tools').replaceChildren(row(key('#19a867', 'inliers'), key('#e0473a', 'outliers'), key('#ffb000', 'estimated position of the window')), row(b)); animate(1800, paint);
+    } },
+  { name: 'Alignment', title: () => correct() ? 'Aligned with the RGB image' : !r.found || aligned(r.found) < 15 ? 'The registration has failed' : aligned(r.found) > 95 ? 'Failed outside the window' : 'Failed: only a part is aligned',
+    text: () => {
+      if (!r.found) return 'The matches do not agree on any homography, so the thermal image cannot be placed.';
+      const part = aligned(r.found);
+      if (ui.mode === 'error') return `The colours show how far each part of the window is from its true position; ${part}% is within 10 px. The dots are the inliers. Far from them, nothing holds the window in place.`;
+      if (ui.mode === 'curtain') return 'Left of the line is the RGB image, right of it the thermal image. If the alignment is correct, edges such as kerbs, posts and people continue across the line.';
+      if (ui.mode === 'blink') return 'The two images alternate. If the alignment is correct, objects stay in place and only their brightness changes. Otherwise they jump.';
+      if (correct()) return 'The RGB image is shown in grey, the warm parts of the thermal image as orange outlines. After alignment, they enclose the objects. Point at the image to magnify a region.';
+      return part > 95 ? 'The estimated window lies on the true one, but the score is measured at the corners of the whole RGB image, where small errors grow.'
+        : `The estimated window (yellow) should lie on the true one (blue, dashed); the labels show the distance at its corners. ${part}% of the window is within 10 px${part < 15 ? ', so the objects do not line up.' : ': objects there line up, the others do not.'}`;
+    },
+    say: () => !r.found ? `The model found no solution for this case.` : `Finally, the estimated homography places the thermal image on the RGB image. ${correct() ? `The outlines of the warm parts now enclose the objects they belong to. The corner error is ${r.error.toFixed(1)} pixels, so the registration is correct.` : `The corner error is ${r.error === null ? 'not finite' : Math.round(r.error) + ' pixels'}, so the registration has failed.`}`,
+    draw() {
+      const end = r.found || r.rect, okE = correct(), trust = r.limit == null || r.inliers >= r.limit;
+      const range = el('input', { type: 'range', min: 0, max: 1, step: .005, value: ui.t, oninput: () => { cancelAnimationFrame(raf); ui.t = +range.value; paint(); } }); range.setAttribute('aria-label', 'Position of the thermal image, before to after');
+      const extra = el('div'), modes = segment([['outline', 'Outlines'], ['curtain', 'Half and half'], ['blink', 'Alternate'], ['error', 'Error map']], ui.mode, v => { ui.mode = v; $('text').textContent = STEPS[5].text(); side(); paint(); });
+      const side = () => { clearInterval(ui.timer); on = true; extra.replaceChildren();
+        if (ui.mode === 'outline') extra.append(row(key('#ff6e00', 'warm parts'), key('#ffb000', 'estimated window'), key('#35c4ff', 'true window', true)));
+        if (ui.mode === 'error') extra.append(row(key('#19a867', 'up to 3 px'), key('#f0c83c', 'up to 10 px'), key('#e0473a', 'over 10 px'), dot('inlier')));
+        if (ui.mode === 'curtain') { const s = el('input', { type: 'range', min: 0, max: 1, step: .005, value: ui.curtain, oninput: () => { ui.curtain = +s.value; paint(); } }); s.setAttribute('aria-label', 'Position of the dividing line'); extra.append(el('label', { className: 'slide' }, 'RGB', s, el('span', { textContent: 'Thermal' }))); }
+        if (ui.mode === 'blink') ui.timer = setInterval(() => { on = !on; paint(); }, 650); };
+      let on = true; side();
+      $('tools').className = 'wide'; $('tools').replaceChildren(
+        el('div', { className: 'col' }, el('label', { className: 'slide' }, 'Before', range, el('span', { textContent: 'After' })), modes, extra),
+        el('div', { className: 'col' }, ruler('Error at RGB image corners', r.error ?? 1e9, r.error === null ? 'no result' : px(r.error), 20, 10, okE, `${okE ? 'Correct' : 'Failed'}: mean must be 10 px or less`),
+          ruler('Matches that agree', r.inliers, `${r.inliers} of ${r.p0.length}`, 800, r.limit, trust && (r.limit != null || okE), r.limit == null ? 'No limit chosen for this model' : trust ? `Trusted: at least ${r.limit} inliers` : `Not trusted: fewer than ${r.limit} inliers`)));
+      if (r.limit != null) $('tools').querySelectorAll('.rule')[1].title = 'The limit was chosen on the validation pairs: at most 5% of the accepted results were wrong.';
+      view.replaceChildren(); pen(); const sw = stage.clientWidth, sh = stage.clientHeight, top = 40, gap = 30, bh = Math.min(sh - top - 22, (sw - 3 * gap) / (4 / 3 + .62)), bw = bh * 4 / 3, zh = (bh - 38) / 2, zw = Math.min(zh * 1.25, sw - bw - 3 * gap), x = (sw - bw - gap - zw) / 2, y = top + (sh - top - 22 - bh) / 2;
+      const big = pane('big', x, y, bw, bh, 'Thermal image on the RGB image'), z = [pane('zoom', x + bw + gap, y, zw, zh, 'Before'), pane('zoom', x + bw + gap, y + zh + 38, zw, zh, 'After')]; big.s = bw / W; const gl = [big, ...z].map(p => new Warp(p.c)), lens = el('div', { className: 'lens' }); big.d.append(lens);
+      const [P, Q] = r.focus, home = [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2], hw = Math.max(62, Math.hypot(P[0] - Q[0], P[1] - Q[1]) * .8 + 34), ww = hw * 2 * zw / zh, truth = homography(r.quad, BOX), place = [r.rect, end].map(q => homography(BOX, q)); let c = home;
+      const paint = () => {
+        const q = mix(r.rect, end, ui.t), M = homography(q, BOX), o = { road: img.gray, heat: img.B, warm: img.warm }, map = ui.mode === 'error', m = ui.mode === 'outline' || map ? 1 : 2, cut = ui.mode === 'curtain' ? ui.curtain * W : ui.mode === 'blink' ? (on ? -1 : 9999) : 0; gl[0].draw({ ...o, M, mode: map ? 2 : m, curtain: map ? 9999 : cut });   // the error map lies on the plain RGB image
+        const v = [c[0] - ww / 2, c[1] - hw, ww, hw * 2], p = c === home ? P : c, w = mapPoint(truth, p), inside = w[0] >= 0 && w[1] >= 0 && w[0] < CW && w[1] < CH;
+        z.forEach((e, i) => { gl[i + 1].draw({ ...o, M: homography(i ? end : r.rect, BOX), mode: m, curtain: cut, view: v }); const d = mapPoint(place[i], w); e.d.querySelector('.tag').textContent = (i ? 'After' : 'Before') + (inside ? `: ${px(Math.hypot(d[0] - p[0], d[1] - p[1]))} off here` : ''); });
+        Object.assign(lens.style, { left: v[0] * big.s + 'px', top: v[1] * big.s + 'px', width: ww * big.s + 'px', height: hw * 2 * big.s + 'px' }); const k = pen(); k.beginPath(); k.rect(big.x, big.y, big.w, big.h); k.clip(); if (map) drawErrors(k, big, q); shape(k, big, r.quad, '#35c4ff', 3, [9, 6]); shape(k, big, q, '#ffb000', 3); cornerErrors(k, big, q);
+      };
+      big.d.onpointermove = e => { const b = big.d.getBoundingClientRect(); c = [(e.clientX - b.left) / big.s, (e.clientY - b.top) / big.s]; paint(); }; big.d.onpointerleave = () => { c = home; paint(); };
+      if (r.found && !ui.seen) { ui.seen = true; animate(2400, v => { ui.t = ease((v - .25) / .75); range.value = ui.t; paint(); }); } else paint();
+    } },
+];
+const CELL = 16;                                      // window pixels per cell of the error map
+function windowErrors(q) {                            // RGB-image distance between the placed (q) and the true position of every window cell
+  const put = homography(BOX, q), truth = homography(BOX, r.quad), out = [];
+  for (let y = 0; y < CH; y += CELL) for (let x = 0; x < CW; x += CELL) {
+    const m = [x + CELL / 2 - .5, y + CELL / 2 - .5], a = mapPoint(put, m), b = mapPoint(truth, m);
+    out.push({ d: Math.hypot(a[0] - b[0], a[1] - b[1]), box: [[0, 0], [CELL, 0], [CELL, CELL], [0, CELL]].map(c => mapPoint(truth, [x + c[0] - .5, y + c[1] - .5])) });
+  }
+  return out;
+}
+const correct = () => r.error !== null && r.error <= 10;       // null: no homography, or one that maps a corner to infinity
+const aligned = q => { const e = windowErrors(q); return Math.round(100 * e.filter(c => c.d <= 10).length / e.length); };   // % of the window within 10 px
+function drawErrors(k, p, q) {
+  windowErrors(q).forEach(c => { k.beginPath(); c.box.forEach((v, i) => k[i ? 'lineTo' : 'moveTo'](...at(p, v))); k.closePath(); k.fillStyle = c.d <= 3 ? 'rgba(25,168,103,.62)' : c.d <= 10 ? 'rgba(240,200,60,.55)' : 'rgba(224,71,58,.5)'; k.fill(); });
+  k.fillStyle = '#fff'; k.strokeStyle = '#141c24'; k.lineWidth = 1; r.p0.forEach((v, i) => { if (r.ok[i]) { k.beginPath(); k.arc(...at(p, v), labelSize() / 5.3, 0, 7); k.fill(); k.stroke(); } });
+}
+const labelSize = () => Math.max(14, Math.min(24, stage.clientWidth / 76));
+function cornerErrors(k, p, q) {                      // a line from each placed corner to its true position, with the distance
+  const mid = [0, 1].map(j => q.reduce((a, v) => a + v[j], 0) / 4), f = labelSize(), h = f * 1.5; k.font = `600 ${f}px Bahnschrift, "Segoe UI", sans-serif`; k.textAlign = 'center'; k.textBaseline = 'middle';
+  q.forEach((v, i) => {
+    const d = Math.hypot(v[0] - r.quad[i][0], v[1] - r.quad[i][1]), c = d <= 10 ? '#19a867' : '#e0473a', a = at(p, v), t = px(d), w = k.measureText(t).width + 12;
+    k.beginPath(); k.moveTo(...a); k.lineTo(...at(p, r.quad[i])); k.strokeStyle = c; k.lineWidth = 4; k.stroke();
+    const x = Math.max(p.x + w / 2, Math.min(p.x + p.w - w / 2, a[0] + Math.sign(v[0] - mid[0]) * (w / 2 + 6))), y = Math.max(p.y + h / 2, Math.min(p.y + p.h - h / 2, a[1] + Math.sign(v[1] - mid[1]) * h * .85));
+    k.fillStyle = c; k.fillRect(x - w / 2, y - h / 2, w, h); k.fillStyle = '#fff'; k.fillText(t, x, y + 1);
   });
-  return pending[key];
 }
-async function prefetch(id) {
-  for (let i = 1; result && result.id === id && i < result.steps.length; i++) {
-    try { await load(i); } catch (e) { $('err').textContent = e.message; return; }
-  }
-}
-function showStats() {
-  const s = result.summary, e = s.corner_error;
-  $('label').textContent = `${result.label} · ${result.model} · prepared in ${result.seconds} s`;
-  const ms = s.ms;
-  $('stats').innerHTML = [
-    `matches <b>${s.matches}</b>`, `inliers <b>${s.inliers}</b>`,
-    `corner error <b class="${e !== null && e <= 10 ? 'ok' : 'bad'}">${e === null ? 'failed' : e.toFixed(2) + ' px'}</b>`,
-    `CNN <b>${ms.backbone} ms</b>`, `attention <b>${ms.loftr_coarse} ms</b>`, `coarse <b>${ms.coarse_matching} ms</b>`,
-    `fine <b>${(ms.fine_preprocess + ms.fine_matching).toFixed(1)} ms</b>`, `estimator <b>${s.ms_estimator} ms</b>`,
-    `total <b>${(ms.total + s.ms_estimator).toFixed(0)} ms</b>`,
-  ].map(x => `<span>${x}</span>`).join('');
-}
-function buildSteps() {
-  $('steps').innerHTML = result.steps.map((s, i) => `<button data-i="${i}" title="${s.title}" style="opacity:${s.imgs ? 1 : .45}">${i + 1}. ${short(s.title)}</button>`).join('');
-  $('steps').querySelectorAll('button').forEach(b => b.onclick = () => { playingAll = false; $('play').textContent = '▶ Play all'; go(+b.dataset.i, true); });
-}
-function short(t) { return t.replace(/^(The data: |What the matcher sees)/, m => m.startsWith('The') ? '' : 'Inputs').split(/[:(,]/)[0].slice(0, 26); }
+function sample(a, n) { let s = 7; const b = [...a]; for (let i = b.length - 1; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [b[i], b[j]] = [b[j], b[i]]; } return b.slice(0, n); }
 
-async function go(i, animate) {
-  clearInterval(timer);
-  cur = Math.max(0, Math.min(result.steps.length - 1, i));
-  if (!result.steps[cur].imgs) {
-    const want = cur;
-    $('busy').style.display = 'flex'; $('busyText').textContent = `drawing step ${cur + 1}…`;
-    try { await load(cur); } catch (e) { $('err').textContent = e.message; }
-    $('busy').style.display = 'none';
-    if (want !== cur) return;
-  }
-  $('steps').querySelectorAll('button').forEach((b, k) => { b.classList.toggle('on', k === cur); b.classList.toggle('done', k < cur); });
-  $('prev').disabled = cur === 0; $('next').disabled = cur === result.steps.length - 1;
-  const imgs = result.steps[cur].imgs;
-  fi = animate ? 0 : imgs.length - 1;
-  $('frame').src = imgs[fi];
-  if (!animate) return;
-  say(result.steps[cur].say);
-  timer = setInterval(() => {
-    fi++;
-    if (fi >= imgs.length) {
-      clearInterval(timer);
-      if (playingAll) {
-        if (cur < result.steps.length - 1) speechDone.then(() => setTimeout(() => playingAll && go(cur + 1, true), 900 / +$('speed').value));
-        else { playingAll = false; $('play').textContent = '▶ Play all'; }
-      }
-      return;
-    }
-    $('frame').src = imgs[fi];
-  }, 1000 / (result.fps * +$('speed').value));
+function show(i) {
+  if (!r) return; cancelAnimationFrame(raf); clearInterval(ui.timer); step = i; ui.cell = null;
+  [...$('steps').querySelectorAll('button')].forEach((b, k) => { b.classList.toggle('done', k < i); k === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
+  $('title').textContent = typeof STEPS[i].title === 'function' ? STEPS[i].title() : STEPS[i].title; $('text').textContent = STEPS[i].text(); $('tools').className = ''; $('tools').replaceChildren(); STEPS[i].draw(); drawn = size();
 }
-function stop() { clearInterval(timer); playingAll = false; $('play').textContent = '▶ Play all'; speechSynthesis.cancel(); }
-let speechDone = Promise.resolve();
-function englishVoice() {
-  const v = speechSynthesis.getVoices();
-  return v.find(x => /en[-_](US|GB)/i.test(x.lang) && /natural|online/i.test(x.name)) || v.find(x => /^en/i.test(x.lang)) || null;
+
+// ---------------------------------------------------------------- running a case
+function fail(m) { $('error').textContent = m; $('error').style.display = m ? 'block' : 'none'; }
+async function start(q, then = step) {
+  fail(''); stop(); $('busy').classList.add('on'); $('busyText').textContent = 'Running the model';
+  try {
+    const a = await (await fetch('/api/run', { method: 'POST', body: JSON.stringify({ ...q, model }) })).json(); if (a.error && !a.id) throw Error(a.error);
+    const im = {}; await Promise.all(['rgb', 'ir', 'gray', 'B', 'warm', 'cnnA', 'cnnB', 'attA', 'attB'].map(k => new Promise((ok, no) => { const x = im[k] = new Image(); x.onload = ok; x.onerror = () => no(Error('An image could not be loaded.')); x.src = `/api/image?id=${a.id}&k=${k}`; })));
+    r = a; img = im; req = q; Object.assign(ui, { quad: q.corners || null, t: 1, seen: false, curtain: r.focus[0][0] / W, feat: 'gray' }); $('caseName').textContent = `${r.label}, computed in ${Math.round(r.ms.total + r.ms.estimator)} ms`; show(then);
+  } catch (e) { fail(e.message === 'Failed to fetch' ? 'The demo server is not running. Start scripts/demo_server.py and reload the page.' : e.message); }
+  $('busy').classList.remove('on');
 }
-function say(text) {
-  speechSynthesis.cancel();
-  if (!$('voice').checked || !text) { speechDone = Promise.resolve(); return; }
-  const u = new SpeechSynthesisUtterance(text);
-  const v = englishVoice(); if (v) u.voice = v;
-  u.rate = Math.min(1.6, Math.max(0.8, +$('speed').value));
-  speechDone = new Promise(r => { u.onend = r; u.onerror = r; });
-  speechSynthesis.speak(u);
-}
-$('voice').onchange = () => { if (!$('voice').checked) speechSynthesis.cancel(); };
-$('prev').onclick = () => { stop(); go(cur - 1, true); };
-$('next').onclick = () => { stop(); go(cur + 1, true); };
-$('replay').onclick = () => { stop(); go(cur, true); };
-$('play').onclick = () => {
-  if (playingAll) { stop(); return; }
-  playingAll = true; $('play').textContent = '❚❚ Pause';
-  go(cur === result.steps.length - 1 ? 0 : cur, true);
+
+// ---------------------------------------------------------------- narration
+function voice() { const v = speechSynthesis.getVoices(); return v.find(x => /en[-_](GB|US)/i.test(x.lang) && /natural|online/i.test(x.name)) || v.find(x => /^en/i.test(x.lang)); }
+function speak(t) { return new Promise(ok => { if (!window.speechSynthesis) return setTimeout(ok, 6000); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = voice() || null; const guard = setTimeout(ok, 4000 + t.length * 95); u.onend = u.onerror = () => { clearTimeout(guard); ok(); }; speechSynthesis.speak(u); }); }
+function stop() { playing = false; if (window.speechSynthesis) speechSynthesis.cancel(); $('play').textContent = 'Play with narration'; }
+$('play').onclick = async () => {
+  if (playing) return stop(); if (!r) return; playing = true; $('play').textContent = 'Stop'; const token = playing = {};
+  for (let i = step === STEPS.length - 1 ? 0 : step; i < STEPS.length; i++) { if (i === 5) ui.seen = false; show(i); await Promise.all([speak(STEPS[i].say()), new Promise(ok => setTimeout(ok, i === 2 ? 8000 : 3200))]); if (playing !== token) return; await new Promise(ok => setTimeout(ok, 500)); if (playing !== token) return; }
+  stop();
 };
-document.addEventListener('keydown', e => {
-  if (!result || e.target.tagName === 'INPUT') return;
-  if (e.key === 'ArrowRight') $('next').click();
-  if (e.key === 'ArrowLeft') $('prev').click();
-  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
-});
-init().catch(e => $('err').textContent = 'Could not reach the server: ' + e.message);
+
+// ---------------------------------------------------------------- choosing a scene
+function fillPairs() { const s = info.sets[$('set').value]; $('pairs').replaceChildren(...s.names.map(n => el('option', { value: n.replace('.png', '') }))); $('pair').value = s.names[0].replace('.png', ''); $('warp').replaceChildren(...Array.from({ length: s.warps }, (_, i) => el('option', { value: i, textContent: i }))); }
+const pickScene = q => { $('scenes').close(); start(q, 0); };
+$('openScenes').onclick = () => { stop(); [...$('featured').children].forEach((c, i) => { const f = info.featured[i]; c.setAttribute('aria-pressed', !!req && !req.corners && req.name === f.name && req.warp === f.warp); }); $('scenes').showModal(); }; $('closeScenes').onclick = () => $('scenes').close(); $('set').onchange = fillPairs;
+$('random').onclick = () => { const s = info.sets[$('set').value]; $('pair').value = s.names[Math.floor(Math.random() * s.names.length)].replace('.png', ''); $('warp').value = Math.floor(Math.random() * s.warps); };
+$('anyCase').onsubmit = e => { e.preventDefault(); pickScene({ set: $('set').value, name: $('pair').value.trim() + '.png', warp: +$('warp').value }); };
+$('own').onsubmit = async e => { e.preventDefault(); const read = f => new Promise(ok => { const x = new FileReader(); x.onload = () => ok(x.result); x.readAsDataURL(f); }); pickScene({ rgb: await read($('fileRgb').files[0]), thermal: await read($('fileIr').files[0]), seed: +$('seed').value }); };
+
+document.addEventListener('keydown', e => { if (/INPUT|SELECT/.test(e.target.tagName) || $('scenes').open || !r) return; if (e.key === 'ArrowRight' && step < 5) { stop(); show(step + 1); } if (e.key === 'ArrowLeft' && step > 0) { stop(); show(step - 1); } });
+const size = () => stage.clientWidth + 'x' + stage.clientHeight; let rs, drawn;       // the panel below the images can change the size of the stage, too
+new ResizeObserver(() => { clearTimeout(rs); rs = setTimeout(() => r && size() !== drawn && show(step), 120); }).observe(stage);
+
+(async () => {
+  $('steps').replaceChildren(...STEPS.map((s, i) => el('li', {}, el('button', { onclick: () => { stop(); show(i); } }, el('span', { textContent: `${i + 1}  ${s.name}` })))));
+  try { info = await (await fetch('/api/info')).json(); } catch { return fail('The demo server is not running. Start scripts/demo_server.py and reload the page.'); }
+  model = info.models[0].id; $('models').replaceWith(Object.assign(segment(info.models.map(m => [m.id, m.label]), model, v => { model = v; if (req) start(req); }), { id: 'models' }));
+  $('set').replaceChildren(...Object.entries(info.sets).map(([k, s]) => el('option', { value: k, textContent: s.label }))); fillPairs();
+  $('featured').replaceChildren(...info.featured.map(f => { const u = m => `/api/thumb?set=${f.set}&name=${f.name}&mod=${m}`; return el('button', { className: 'scene', onclick: () => pickScene({ set: f.set, name: f.name, warp: f.warp }) }, el('div', {}, el('img', { src: u('vi'), alt: '' }), el('img', { src: u('ir'), alt: '' })), el('span', { textContent: f.note[0].toUpperCase() + f.note.slice(1) })); }));
+  if (info.featured.length) start({ set: info.featured[0].set, name: info.featured[0].name, warp: info.featured[0].warp }, 0); else $('scenes').showModal();
+})();
 </script>
 </body>
 </html>
