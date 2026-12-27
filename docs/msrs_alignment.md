@@ -2,7 +2,7 @@
 
 Our ground truth assumes that each MSRS RGB image and its thermal image are pixel-aligned: if thermal is warped by H, the true match of RGB pixel p is H·p. This note checks that assumption.
 
-**Short answer:** there is no gross misalignment, but there is a small, fixed offset between the two cameras. It is about 3 px on average and up to about 5 px, it is the same for day and night pairs, and it looks like a calibration (lens) difference, not a per-image error. A perfect matcher would therefore not score 0 px corner error on our benchmark. This matters for the 3 px threshold.
+**Short answer:** there is no gross misalignment, but there is a small, fixed offset between the two cameras. It is about 3 px on average and up to about 5 px, it is the same for day and night pairs, and it looks like a calibration (lens) difference, not a per-image error. A matcher that aligned the real edges perfectly would get an AUC@10 of only 9.8 on our test set, and models trained on MSRS learn the offset, which favours them over the other methods (section 3).
 
 Checked on 6 Dec 2026, MSRS commit `5fa66e33`, all 1,444 pairs (official train + test).
 
@@ -42,17 +42,40 @@ dx (px)                                          dy (px)
 
 ## 3. What it means for our evaluation
 
-- **There is an error floor.** The best single homography through the median field moves the image corners by about 4.5 px on average (2.9, 4.6, 6.1 and 4.4 px for the four corners), and it leaves about 1.7 px of offset that no homography can explain. The corner values are extrapolated, because the box centres stop 58 to 100 px inside the image edges, so treat them as rough. Still, a matcher that recovers the true RGB-to-thermal geometry exactly could get a corner error of a few pixels against our ground truth. Success at 3 px and AUC@3 will be capped below 100 % by the data, not by the method.
-- **It is the same for every method,** so comparisons between methods stay fair. The absolute numbers are affected mostly at 3 px and less affected at 5 px (one extrapolated corner is about 6 px, so some pairs may still miss the 5 px threshold), and very little at 10 px.
-- **It also affects training.** Fine-tuning with ground truth from H teaches the model to ignore an offset of about 3 px. This is small next to the 8 px coarse cells but similar to the fine-level precision.
+`python scripts/check_camera_offset.py` (no images or GPU needed; it uses the homographies stored in `results/camera_offset/`).
+
+**A perfect alignment of the edges does not get a perfect score.** Our ground truth refers to pixel coordinates, not to edges. A matcher that aligned the real edges of the 1,850 test cases perfectly would get a median corner error of 9.6 px, an AUC@10 of 9.8 and a success@10 of 55.7 %. The offset inside the window is only about 3 px, but it varies across the image and grows with the extrapolation to the image corners.
+
+**Methods that were not trained on MSRS follow the edges, the fine-tuned models do not.** We compared the median offset of the matches in each box with the measured field. The matches of the official ELoFTR, XoFTR and MINIMA-ELoFTR contain the full offset (112 %, 114 % and 116 %). Those of `r5` contain 12 % to 14 %: fine-tuning taught the model the pixel relation between these two cameras, including their offset. A check with RGB images on both sides (`--input rgb`), where there is no offset, supports this: the matches of the official ELoFTR are 0.3 px off (median), those of `r5` about 3 px, and they contain 45 % to 52 % of the camera offset in the opposite direction.
+
+**The comparison is therefore not neutral.** We scored every method again with a corrected reference, which aligns the edges instead of the pixels. First stored homography of each pair, 370 cases, so that every method has the same cases; r3 and r5 are mean ± std over 3 seeds:
+
+| | AUC@10 | success@10 | window median (px) | AUC@10, corrected | success@10, corrected | window median, corrected (px) |
+|---|---:|---:|---:|---:|---:|---:|
+| Official ELoFTR | 0.2 | 0.5 | 31.8 | 0.4 | 0.8 | 29.3 |
+| MINIMA-ELoFTR | 0.4 | 0.8 | 14.2 | 0.8 | 3.8 | 12.1 |
+| XoFTR | 0.4 | 2.2 | 11.7 | 4.4 | 14.1 | 9.1 |
+| RoMa | 0.2 | 1.6 | 10.8 | 2.9 | 9.7 | 8.8 |
+| MINIMA-RoMa | 0.8 | 6.2 | 8.5 | 9.3 | 28.4 | 5.2 |
+| r3 | 45.8 ± 1.7 | 78.6 ± 2.0 | 1.5 ± 0.0 | 7.8 ± 0.4 | 40.7 ± 2.0 | 4.8 ± 0.1 |
+| r5 | 51.0 ± 1.5 | 82.5 ± 1.0 | 1.3 ± 0.1 | 8.2 ± 0.4 | 43.4 ± 1.3 | 4.8 ± 0.0 |
+
+- Neither reference is neutral. The reference of the dataset favours `r3` and `r5`, and the corrected one penalises them for an offset that they were trained to reproduce. The large gap in [results.md](results.md) must not be read as better matching alone.
+- With the corrected reference, MINIMA-RoMa gets a slightly higher AUC@10 than `r5`, and `r5` registers more cases within 10 px.
+- The gain over the same architecture remains: MINIMA-ELoFTR registers 3.8 % of the cases with the corrected reference, `r5` 43.4 %.
+- Greyscale input is not the reason for the low scores of MINIMA-RoMa. With the RGB images in colour (`--input colour`), it registers 5.1 % of these 370 cases instead of 6.2 %, and 28.1 % instead of 28.4 % with the corrected reference.
+- The corrected reference is an estimate from image edges, extrapolated at the image corners, so its scores are less certain than the others.
+
+An earlier version of this note said that the offset is the same for every method and hardly matters at 10 px. The table shows that this was wrong.
 
 ## 4. Decision: keep the data as it is
 
-We use the MSRS images unchanged. Nothing changes in the code, the warps or the protocol. In the report we state the floor from section 3 and say that results at 3 px are limited by the dataset's own alignment.
+The test plan was fixed with the MSRS images unchanged, so all reported results use the reference of the dataset, and the corrected scores are given next to them.
 
-The alternative was to correct the data once: measure the field on the train pairs only (as above) and resample every thermal image with it before warping. That would bring the ground truth closer to the real geometry, but it means a new protocol version. We keep it in mind in case fine-tuned results bunch up around 3 to 5 px. If we ever switch, the change must be written down in `docs/protocol.md`.
+For further training, the thermal images can be resampled with the offset before warping. The model would then learn to align the edges, which are the same for every camera pair, instead of the pixels of this one. That would be a new protocol version and must be written down in `docs/protocol.md`.
 
 ## Files
 
+- `scripts/check_camera_offset.py` scores the stored homographies with both references; `results/camera_offset/` has the homographies, the offset field and `scores.csv`.
 - `scripts/plot_msrs_data.py alignment` draws the 20 visual overlays.
 - `scripts/check_msrs_alignment.py` measures the offset and runs the held-out check. Its output (`alignment_field.npz` with every per-pair field, and the two figures) goes to `dump/msrs_data/`, which is not committed.
