@@ -56,6 +56,8 @@ The XoFTR, RoMa and MINIMA-RoMa rows were run on an RTX 4060 laptop GPU, every o
 python scripts/eval_homography.py --compare results/eloftr_r3_test_4corner/per_warp.csv results/eloftr_r5_test_4corner/per_warp.csv
 ```
 
+**Camera offset.** The two MSRS cameras have a fixed offset of about 3 px, which r3 and r5 learned during training and the other methods cannot know. With a reference corrected for it, r5 registers 43.4% of the cases within 10 px and MINIMA-RoMa 28.4%, with an AUC@10 of 8.2 and 9.3 (first homography of each pair, 370 cases). Table and explanation: [msrs_alignment.md](msrs_alignment.md#3-what-it-means-for-our-evaluation).
+
 ## official_test
 
 361 pairs × 5 warps = 1,805 cases. Zero-shot rows only, fixed settings.
@@ -74,7 +76,7 @@ These are window warps. They are not comparable with numbers published on full-c
 
 ## RoadScene (second dataset)
 
-A check for overfitting, added after the test plan above and run once with the same fixed settings. [RoadScene](https://github.com/hanna-xu/RoadScene) has 221 aligned RGB-thermal road pairs that were never used for training or for choosing checkpoints or settings; 5 warps each (seed 3) give 1,105 cases. Each pair is cut to a centred 4:3 region and resized to 640×480 (`scripts/prepare_roadscene.py`), which enlarges the thermal images (median 1.6×). There are no day/night labels.
+A check for overfitting, added after the test plan above and run once with the same fixed settings. [RoadScene](https://github.com/hanna-xu/RoadScene) has 221 RGB-thermal road pairs that were never used for training or for choosing checkpoints or settings; 5 warps each (seed 3) give 1,105 cases. Each pair is cut to a centred 4:3 region and resized to 640×480 (`scripts/prepare_roadscene.py`), which enlarges the thermal images (median 1.6×). There are no day/night labels.
 
 | | AUC@5 | AUC@10 | AUC@20 | success@10 | median (px) |
 |---|---:|---:|---:|---:|---:|
@@ -92,6 +94,38 @@ A check for overfitting, added after the test plan above and run once with the s
 - **Weights trained for cross-modal matching help here.** MINIMA-RoMa is the best method: +4.93 AUC@10 over RoMa, the same network without MINIMA's training (95% CI [+3.84, +6.05]), and +2.53 over XoFTR ([+1.36, +3.72]). Even so, it finds the homography within 10 px in only 37.8% of cases.
 - **It is not caused by the enlarged images alone:** without the 25 pairs enlarged more than 2×, AUC@10 is 3.11 (official ELoFTR), 3.69 (MINIMA-ELoFTR), 8.92 (XoFTR), 6.25 (RoMa), 11.64 (MINIMA-RoMa) and 0.31 to 0.37 (r5 seeds).
 - **Training pairs:** on the 730 MSRS training pairs (3 warps each, 2,190 cases), r5 gets AUC@10 64.11 ± 2.04, against 47.21 on val and 52.24 on the block test. Part of the fit is specific to the training images, but the large loss appears only when the dataset changes.
+
+**The pairs are not exactly aligned.** The reference assumes that the RGB and the thermal image of a pair are aligned, but in RoadScene the offset differs from pair to pair. `scripts/check_roadscene_alignment.py` fits one homography per pair that aligns the edges of the two images; no matching network is involved, and known homographies are recovered to 0.1 px (median). It could measure 215 of the 221 pairs. The offset at the edges is 2.9 px in the median and more than 5 px in 13% of these pairs. It is largest near the left edge (median 3.5 px in the left third), where most thermal images show slightly more of the scene. This lowers the scores of every method. The table compares them with a reference corrected by the homography of each pair (first homography of each pair, 221 cases; r3 and r5 are mean ± std over 3 seeds; RoMa was not run for this check):
+
+| | AUC@10 | success@10 | AUC@10, corrected | success@10, corrected |
+|---|---:|---:|---:|---:|
+| Official ELoFTR | 2.1 | 8.1 | 5.7 | 14.9 |
+| MINIMA-ELoFTR | 3.0 | 13.1 | 5.9 | 19.0 |
+| XoFTR | 8.7 | 26.2 | 15.2 | 35.7 |
+| MINIMA-RoMa | 9.4 | 33.9 | 19.2 | 45.7 |
+| r3 | 0.5 ± 0.3 | 1.4 ± 0.9 | 0.5 ± 0.2 | 1.7 ± 1.1 |
+| r5 | 0.6 ± 0.2 | 2.0 ± 0.9 | 0.8 ± 0.1 | 2.7 ± 0.8 |
+
+- Every zero-shot method in the table gains, although the correction does not use its matches. On all 1,105 cases, XoFTR registers 38.5% instead of 27.3%, and the official ELoFTR 14.6% instead of 9.8%.
+- r5 still fails: 1.7 ± 0.5% instead of 1.2 ± 0.4% on all 1,105 cases. The misalignment does not explain why the fine-tuned models do not transfer.
+- The corrected reference is an estimate. A matcher that aligned all edges as measured would get an AUC@10 of 34.0 and a success@10 of 77.5% against the original reference.
+
+**What the model depends on.** The same cases with modified inputs (110 pairs per set, one homography each, `scripts/check_inputs.py`, all values in `results/input_checks.csv`). AUC@10, for r5 the mean of the 3 seeds:
+
+| Input | r5 | official ELoFTR |
+|---|---:|---:|
+| MSRS, as it is | 51.6 | 0.6 |
+| MSRS, both images softened | 13.9 | 0.0 |
+| MSRS, thermal inverted | 5.1 | 0.0 |
+| MSRS, grey levels of RoadScene | 48.2 | 0.0 |
+| MSRS, RGB to RGB | 16.9 | 88.5 |
+| RoadScene, as it is | 0.5 | 2.5 |
+| RoadScene, thermal inverted | 0.5 | 3.9 |
+| RoadScene, grey levels of MSRS | 0.6 | 2.0 |
+| RoadScene, RGB to RGB | 7.3 | 92.2 |
+
+- r5 depends on the sharpness of the MSRS images and on warm objects being bright. Brightness and contrast matter little.
+- With two RGB images, r5 is far less accurate than the weights it started from. Its matches are still roughly right (median distance about 3 px on MSRS), but they contain about half of the camera offset that it learned, in the opposite direction ([msrs_alignment.md](msrs_alignment.md#3-what-it-means-for-our-evaluation)).
 
 Run folders: `results/<row>_roadscene_4corner` and `results/eloftr_r5*_train_4corner`.
 

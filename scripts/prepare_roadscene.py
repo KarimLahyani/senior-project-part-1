@@ -1,9 +1,10 @@
 """Prepare RoadScene for scripts/eval_homography.py: a test on a second dataset, never trained on.
 
-RoadScene (github.com/hanna-xu/RoadScene, commit ab71420) has 221 aligned RGB-thermal road pairs
-of different sizes. The RGB crops have about 2.8 times the resolution of the thermal ones and are
-stretched against them, so a point is at the same relative position in both, not the same pixel.
-Each pair is cut to the centred 4:3 region and both images are resized to 640x480.
+RoadScene (github.com/hanna-xu/RoadScene, commit ab71420) has 221 RGB-thermal road pairs of different
+sizes, aligned to within a few pixels (scripts/check_roadscene_alignment.py). The RGB crops have about
+2.8 times the resolution of the thermal ones and are stretched against them, so a point is at the same
+relative position in both, not the same pixel. Each pair is cut to the centred 4:3 region and both
+images are resized to 640x480.
 
   git clone https://github.com/hanna-xu/RoadScene data/roadscene/original
   python scripts/prepare_roadscene.py

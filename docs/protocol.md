@@ -189,6 +189,8 @@ Fixed before any model is run on a test split. Nothing here changes after test n
 python scripts/time_methods.py --method eloftr --ckpt weights/r5/step_02928.pt --name eloftr_r5
 ```
 
+**Added afterwards,** with the same weights and settings: RoMa and MINIMA-RoMa, RoadScene and its checks with modified inputs (`scripts/check_inputs.py`), and the scores with references corrected for the offsets between the two images (`scripts/check_camera_offset.py` for MSRS, `scripts/check_roadscene_alignment.py` for RoadScene).
+
 The results are in `docs/results.md`.
 
 ## Results
