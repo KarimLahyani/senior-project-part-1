@@ -67,7 +67,7 @@ Tested on Windows 11 with Python 3.10, PyTorch 2.0.0 (CUDA 11.8) and an RTX 3060
    └── test/{vi,ir}/*.png
    ```
 
-4. **Weights.** Download `eloftr_outdoor.ckpt` from the [EfficientLoFTR authors' Drive folder](https://drive.google.com/drive/folders/1GOw6iVqsB-f1vmG6rNmdCcgwfB4VZ7_Q?usp=sharing) into `weights/`. Our fine-tuned weights are not published; you can [train your own](#fine-tune), with results that vary slightly between seeds and GPUs.
+4. **Weights.** Download `eloftr_outdoor.ckpt` from the [EfficientLoFTR authors' Drive folder](https://drive.google.com/drive/folders/1GOw6iVqsB-f1vmG6rNmdCcgwfB4VZ7_Q?usp=sharing) into `weights/`. Our fine-tuned weights (`r5`, one file per seed) are in the [release `r5-weights`](https://github.com/KarimLahyani/senior-project-part-1/releases/tag/r5-weights); the demo uses `step_02928.pt` in `weights/r5/`. You can also [train your own](#fine-tune), with results that vary slightly between seeds and GPUs.
 
 To check the installation, run the tests, then a short evaluation that needs the data but no weights and no GPU:
 
@@ -156,7 +156,7 @@ The other files come from upstream. For the original project, including its trai
 
 ## Licence and credits
 
-The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The datasets (apart from the MSRS example images in the figures) and the pretrained weights are not included; their authors' terms apply.
+The code is based on EfficientLoFTR at commit [`ffd4a46`](https://github.com/zju3dv/EfficientLoFTR/tree/ffd4a46) and is released under the same [Apache 2.0 licence](LICENSE). Upstream files that were changed say so in a comment. The datasets (apart from the MSRS example images in the figures) and the pretrained weights of other authors are not included; their terms apply. Our `r5` weights were fine-tuned from the official EfficientLoFTR weights on MSRS.
 
 We thank the authors of [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR), [MSRS](https://github.com/Linfeng-Tang/MSRS) and MFNet, on which it is built, [MINIMA](https://github.com/LSXI7/MINIMA), [XoFTR](https://github.com/OnderT/XoFTR) and [RoMa](https://github.com/Parskatt/RoMa) for their code, weights and data, and the authors of [RoadScene](https://github.com/hanna-xu/RoadScene) (Xu et al., *U2Fusion*, IEEE TPAMI, 2020) for the second test set. If you use this repository, please cite EfficientLoFTR and MSRS:
 
